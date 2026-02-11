@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+import "messenger/v1/envelope.proto";
+
+// SyncRequest is sent by client to request missed messages
+message SyncRequest {
+  // User ID requesting sync (UUIDv7)
+  string user_id = 1;
+
+  // Last known sequence number per conversation
+  // Map of conversation_id -> last_sequence_num
+  map<string, int64> last_sequences = 2;
+
+  // Maximum number of messages to return per conversation
+  int32 batch_size = 3;
+}
+
+// SyncResponse contains missed messages and metadata
+message SyncResponse {
+  // Offline messages grouped by conversation
+  repeated ConversationSync conversations = 1;
+
+  // Whether there are more messages to sync
+  bool has_more = 2;
+}
+
+// ConversationSync contains messages for a single conversation
+message ConversationSync {
+  // Conversation ID (UUIDv7)
+  string conversation_id = 1;
+
+  // Messages in chronological order (oldest first)
+  repeated OfflineMessage messages = 2;
+
+  // Latest sequence number in this conversation
+  int64 latest_sequence = 3;
+
+  // Total number of pending messages (including those not in this batch)
+  int32 total_pending = 4;
+}
+
+// OfflineMessage wraps an Envelope with delivery metadata
+message OfflineMessage {
+  // The original envelope
+  Envelope envelope = 1;
+
+  // Server storage timestamp (unix milliseconds)
+  int64 stored_at = 2;
+
+  // Number of delivery attempts
+  int32 delivery_attempts = 3;
+}

@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+// Common types shared across all messages
+
+// MessageStatus represents the lifecycle state of a message
+enum MessageStatus {
+  MESSAGE_STATUS_UNSPECIFIED = 0;
+  PENDING = 1;      // Client-side, not yet sent
+  SENT = 2;         // Received by server (✓)
+  DELIVERED = 3;    // Received by recipient device (✓✓)
+  READ = 4;         // Read by recipient (blue check)
+  FAILED = 5;       // Failed to send
+  EDITED = 6;       // Message has been edited (N times)
+  DELETED = 7;      // Deleted (for me/all)
+  EXPIRED = 8;      // Ephemeral message expired
+}
+
+// EventType defines all possible event types in the system
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  SEND = 1;                     // Send a new message
+  ACK = 2;                      // Server acknowledgment
+  DELIVERY_ACK = 3;             // Delivery acknowledgment
+  READ_RECEIPT = 4;             // Read receipt
+  EDIT = 5;                     // Edit existing message
+  DELETE = 6;                   // Delete message
+  REACTION = 7;                 // Add/remove reaction
+  TYPING_START = 8;             // User started typing
+  TYPING_STOP = 9;              // User stopped typing
+  PRESENCE_UPDATE = 10;         // User online/offline status
+  SYNC_REQUEST = 11;            // Request sync from server
+  SYNC_RESPONSE = 12;           // Server sync response
+  GROUP_EVENT = 13;             // Group-related event
+  MEDIA_UPLOAD_COMPLETE = 14;   // Media upload finished
+  CALL_SIGNAL = 15;             // WebRTC signaling
+}
+
+// PresenceStatus represents user availability
+enum PresenceStatus {
+  PRESENCE_STATUS_UNSPECIFIED = 0;
+  ONLINE = 1;       // Actively connected
+  AWAY = 2;         // Idle
+  OFFLINE = 3;      // Disconnected
+}

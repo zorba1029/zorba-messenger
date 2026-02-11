@@ -1,0 +1,13 @@
+[package]
+name = "messenger-media-service"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+messenger-common = { path = "../common" }
+tokio = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }

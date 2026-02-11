@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+// RegisterRequest initiates user registration
+message RegisterRequest {
+  // Phone number in E.164 format (e.g., +821012345678)
+  string phone_number = 1;
+
+  // Device identifier
+  string device_id = 2;
+
+  // Device name (e.g., "iPhone 15 Pro")
+  string device_name = 3;
+}
+
+// RegisterResponse contains verification code and session info
+message RegisterResponse {
+  // Temporary session ID for verification (UUIDv7)
+  string session_id = 1;
+
+  // Verification code sent to phone (6-digit, SMS/dev mode)
+  string verification_code = 2;
+
+  // Code expiry timestamp (unix milliseconds)
+  int64 expires_at = 3;
+}
+
+// VerifyRequest submits the verification code
+message VerifyRequest {
+  // Session ID from registration (UUIDv7)
+  string session_id = 1;
+
+  // User-provided verification code
+  string code = 2;
+}
+
+// VerifyResponse returns user info and access tokens
+message VerifyResponse {
+  // User ID (UUIDv7) - newly created or existing
+  string user_id = 1;
+
+  // Access token (JWT)
+  string access_token = 2;
+
+  // Refresh token
+  string refresh_token = 3;
+
+  // Access token expiry (unix milliseconds)
+  int64 access_token_expires_at = 4;
+
+  // Whether this is a new user (true) or existing (false)
+  bool is_new_user = 5;
+}
+
+// RefreshRequest requests a new access token
+message RefreshRequest {
+  // Refresh token from previous auth
+  string refresh_token = 1;
+}
+
+// RefreshResponse returns new tokens
+message RefreshResponse {
+  // New access token (JWT)
+  string access_token = 1;
+
+  // New refresh token
+  string refresh_token = 2;
+
+  // Access token expiry (unix milliseconds)
+  int64 access_token_expires_at = 3;
+}

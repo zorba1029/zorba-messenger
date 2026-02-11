@@ -1,0 +1,26 @@
+[package]
+name = "messenger-connection-server"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "connection-server"
+path = "src/main.rs"
+
+[dependencies]
+messenger-common = { path = "../common" }
+tokio = { workspace = true }
+axum = { workspace = true, features = ["ws"] }
+serde = { workspace = true }
+uuid = { workspace = true }
+prost = { workspace = true }
+rdkafka = { workspace = true }
+redis = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+dashmap = { workspace = true }
+futures = { workspace = true }
+tokio-tungstenite = { workspace = true }
+bytes = { workspace = true }

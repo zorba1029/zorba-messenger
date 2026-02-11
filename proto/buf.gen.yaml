@@ -1,0 +1,11 @@
+version: v2
+managed:
+  enabled: true
+plugins:
+  # Rust code generation with prost
+  - local: protoc-gen-prost
+    out: ../server/crates/common/src/gen
+    opt:
+      - bytes=.
+      - type_attribute=.=#[derive(serde::Serialize)]
+      - type_attribute=.=#[derive(serde::Deserialize)]

@@ -1,0 +1,41 @@
+# Default configuration for local development
+
+[server]
+host = "0.0.0.0"
+port = 8080
+server_id = "local-server-1"
+max_connections = 10000
+
+[database]
+scylla_hosts = ["127.0.0.1:9042"]
+scylla_keyspace = "messenger"
+pg_url = "postgres://messenger:messenger@localhost:5432/messenger"
+pg_pool_size = 10
+
+[redis]
+url = "redis://localhost:6379"
+pool_size = 10
+
+[kafka]
+brokers = ["localhost:9092"]
+topic_messages_inbound = "messages.inbound"
+topic_messages_outbound_prefix = "messages.outbound"
+consumer_group_id = "message-router"
+
+[auth]
+jwt_secret = "dev-jwt-secret-change-in-production-min-32-chars"
+access_token_ttl_seconds = 3600       # 1 hour
+refresh_token_ttl_seconds = 2592000   # 30 days
+verification_code_ttl_seconds = 300   # 5 minutes
+
+[storage]
+endpoint = "http://localhost:9000"
+bucket = "messenger-media"
+access_key = "minioadmin"
+secret_key = "minioadmin"
+region = "us-east-1"
+
+[encryption]
+# Base64-encoded AES-256 key (32 bytes)
+# CHANGE THIS IN PRODUCTION - use AWS KMS or secure key storage
+aes_key_base64 = "ZGV2LWFlcy1rZXktY2hhbmdlLWluLXByb2R1Y3Rpb24="

@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+import "messenger/v1/common.proto";
+
+// PresenceUpdate represents a user's online/offline status change
+message PresenceUpdate {
+  // User ID (UUIDv7) whose presence changed
+  string user_id = 1;
+
+  // New presence status
+  PresenceStatus status = 2;
+
+  // Last seen timestamp (unix milliseconds) - only when going offline
+  int64 last_seen_at = 3;
+
+  // Device ID that triggered the update (UUIDv7)
+  string device_id = 4;
+}
+
+// TypingIndicator represents typing activity in a conversation
+message TypingIndicator {
+  // Conversation ID (UUIDv7) where typing is happening
+  string conversation_id = 1;
+
+  // User ID (UUIDv7) who is typing
+  string user_id = 2;
+
+  // Whether the user is currently typing (true) or stopped (false)
+  bool is_typing = 3;
+
+  // Timestamp (unix milliseconds)
+  int64 timestamp = 4;
+}

@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+// Stub for Phase 2: Group chat functionality
+// This will be implemented in Phase 2 with group creation,
+// member management, admin roles, and group events.
+
+// GroupInfo represents a group chat (Phase 2)
+message GroupInfo {
+  // Group ID (UUIDv7)
+  string group_id = 1;
+
+  // Group name
+  string name = 2;
+
+  // Group avatar URL
+  string avatar_url = 3;
+
+  // Group description
+  string description = 4;
+
+  // Creator user ID (UUIDv7)
+  string creator_id = 5;
+
+  // Creation timestamp (unix milliseconds)
+  int64 created_at = 6;
+}
+
+// MemberRole defines group member permissions (Phase 2)
+enum MemberRole {
+  MEMBER_ROLE_UNSPECIFIED = 0;
+  MEMBER = 1;     // Regular member
+  ADMIN = 2;      // Can manage members
+  OWNER = 3;      // Full control
+}

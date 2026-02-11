@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+import "messenger/v1/common.proto";
+
+// MessageContent represents the actual message payload
+message MessageContent {
+  // Message ID (UUIDv7) - unique identifier for this message
+  string message_id = 1;
+
+  // Text content of the message
+  string text = 2;
+
+  // Content type (e.g., "text/plain", "text/markdown")
+  string content_type = 3;
+
+  // Reply metadata if this is a reply to another message
+  ReplyMetadata reply_to = 4;
+
+  // Attachments (media files, links)
+  repeated Attachment attachments = 5;
+
+  // Message creation timestamp (unix milliseconds)
+  int64 created_at = 6;
+
+  // Current status of the message
+  MessageStatus status = 7;
+}
+
+// ReplyMetadata contains information about the message being replied to
+message ReplyMetadata {
+  // Original message ID being replied to (UUIDv7)
+  string message_id = 1;
+
+  // Sender of the original message (UUIDv7)
+  string sender_id = 2;
+
+  // Preview text from the original message (truncated)
+  string preview_text = 3;
+}
+
+// Attachment represents a file or media attached to a message
+message Attachment {
+  // Attachment ID (UUIDv7)
+  string attachment_id = 1;
+
+  // Type of attachment
+  AttachmentType type = 2;
+
+  // File name
+  string filename = 3;
+
+  // MIME type
+  string mime_type = 4;
+
+  // File size in bytes
+  int64 size_bytes = 5;
+
+  // Storage URL or path
+  string url = 6;
+
+  // Thumbnail URL (for images/videos)
+  string thumbnail_url = 7;
+
+  // Width (for images/videos)
+  int32 width = 8;
+
+  // Height (for images/videos)
+  int32 height = 9;
+
+  // Duration in seconds (for audio/video)
+  int32 duration_seconds = 10;
+}
+
+// AttachmentType defines the type of attachment
+enum AttachmentType {
+  ATTACHMENT_TYPE_UNSPECIFIED = 0;
+  IMAGE = 1;
+  VIDEO = 2;
+  AUDIO = 3;
+  DOCUMENT = 4;
+  VOICE_NOTE = 5;
+}

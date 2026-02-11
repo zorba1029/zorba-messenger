@@ -1,0 +1,44 @@
+# Rust
+/target/
+server/target/
+**/*.rs.bk
+# Cargo.lock
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Docker volumes
+scylla-data/
+pg-data/
+kafka-data/
+minio-data/
+
+# Generated protobuf (committed selectively)
+# server/crates/common/src/proto/ is committed
+
+# Mobile build artifacts
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/ios/build/
+mobile/ios/*.xcworkspace/xcuserdata/
+mobile/shared/build/
+
+# Logs
+*.log
+
+# Claude
+.claude/

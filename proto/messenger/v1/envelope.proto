@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+import "messenger/v1/common.proto";
+import "messenger/v1/message.proto";
+import "messenger/v1/presence.proto";
+
+// Envelope is the universal wire message format.
+// Every WebSocket frame and Kafka message is wrapped in an Envelope.
+// This provides consistent routing and metadata across all event types.
+message Envelope {
+  // Unique event ID (UUIDv7) - identifies this specific event
+  string event_id = 1;
+
+  // Type of event (SEND, ACK, DELIVERY_ACK, READ_RECEIPT, etc.)
+  EventType type = 2;
+
+  // Conversation ID (UUIDv7) - which conversation this belongs to
+  string conversation_id = 3;
+
+  // Sender ID (UUIDv7) - who initiated this event
+  string sender_id = 4;
+
+  // Client timestamp (unix milliseconds) - when client created this
+  int64 timestamp = 5;
+
+  // The actual payload (polymorphic based on type)
+  oneof payload {
+    MessageContent message = 6;
+    AckPayload ack = 7;
+    DeliveryAckPayload delivery_ack = 8;
+    ReadReceiptPayload read_receipt = 9;
+    EditPayload edit = 10;
+    DeletePayload delete = 11;
+    TypingIndicator typing = 12;
+    PresenceUpdate presence = 13;
+  }
+
+  // Server-assigned metadata (populated by server)
+  ServerMetadata server_meta = 20;
+}
+
+// ServerMetadata contains server-side information added when processing events
+message ServerMetadata {
+  // Server-assigned sequence number, per conversation (monotonic)
+  int64 sequence_num = 1;
+
+  // Server timestamp when event was received (unix milliseconds)
+  int64 server_timestamp = 2;
+
+  // Server instance ID that processed this event
+  string server_id = 3;
+}
+
+// AckPayload confirms server receipt of a message
+message AckPayload {
+  // Original message ID being acknowledged
+  string message_id = 1;
+
+  // Server-assigned sequence number
+  int64 sequence_num = 2;
+}
+
+// DeliveryAckPayload confirms message delivered to recipient device
+message DeliveryAckPayload {
+  // Message ID that was delivered
+  string message_id = 1;
+
+  // Recipient user ID (UUIDv7)
+  string recipient_id = 2;
+
+  // Delivery timestamp (unix milliseconds)
+  int64 delivered_at = 3;
+}
+
+// ReadReceiptPayload confirms message was read
+message ReadReceiptPayload {
+  // Message ID that was read
+  string message_id = 1;
+
+  // Reader user ID (UUIDv7)
+  string reader_id = 2;
+
+  // Read timestamp (unix milliseconds)
+  int64 read_at = 3;
+}
+
+// EditPayload for editing an existing message
+message EditPayload {
+  // Original message ID being edited
+  string message_id = 1;
+
+  // New message content
+  MessageContent new_content = 2;
+
+  // Edit timestamp (unix milliseconds)
+  int64 edited_at = 3;
+}
+
+// DeletePayload for deleting a message
+message DeletePayload {
+  // Message ID to delete
+  string message_id = 1;
+
+  // Delete for everyone (true) or just for me (false)
+  bool delete_for_everyone = 2;
+
+  // Delete timestamp (unix milliseconds)
+  int64 deleted_at = 3;
+}
