@@ -1,7 +1,7 @@
 # Messenger - Production-Scale Messaging Platform
 
 ## Project Overview
-카카오톡/Telegram/WhatsApp 수준의 상용 메시징 시스템. 설계는 1억 유저, 구현은 점진적.
+Production-scale messaging system on par with KakaoTalk/Telegram/WhatsApp. Designed for 100M users, built incrementally.
 
 ## Tech Stack
 - **Server**: Rust (Tokio + Axum), Protobuf for wire format
@@ -16,7 +16,7 @@
 - **Infra**: Kubernetes (OrbStack local → AWS prod via Kustomize)
 
 ## Architecture Decisions
-- **NO E2EE** for general chat — server-side AES-256 + TLS (Telegram/카카오톡 model)
+- **NO E2EE** for general chat — server-side AES-256 + TLS (Telegram/KakaoTalk model)
 - Secret chat (1:1 E2EE) deferred to Phase 6
 - **UUIDv7** for ALL IDs (message_id, conversation_id, user_id, event_id) — time-sortable, RFC 9562
 - **Protobuf** for all wire messages (not JSON)
