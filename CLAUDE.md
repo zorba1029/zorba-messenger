@@ -117,34 +117,26 @@ message Envelope {
 6. **Phase 6** (optional): Secret chat (1:1 E2EE)
 
 ## Phase 1 Status — COMPLETE
-All P0 and P1 issues fixed. 1:1 text messaging, offline delivery, read receipts working end-to-end.
+1:1 text messaging, offline delivery, read receipts working end-to-end. All P0/P1 fixed.
 
 ## Phase 2 Status — COMPLETE
-Group chat + member management fully implemented and E2E tested.
+Group chat + member management. 10 API endpoints, role-based permissions, invite system. E2E tested.
 
-### What Works (Phase 1 + Phase 2)
-- Proto schemas (Envelope with oneof: message, ack, delivery_ack, read_receipt, edit, delete, typing, presence, group_event)
-- Common crate (UUIDv7 IDs including GroupId, config, crypto, errors, time, redis_keys — 39 tests)
-- Auth flow (OTP + JWT via Ed25519 with HKDF key derivation) functional end-to-end
-- WebSocket connect with JWT auth, bounded channels (1000), ping/pong keepalive
-- Message routing: validates conversation + membership, routes to all members, sequence numbers via Redis INCR
-- DELIVERY_ACK/READ_RECEIPT routed to original sender, last_read_seq updated
-- API Gateway: JWT auth middleware, user profile, group CRUD (10 endpoints), real conversation routes (ScyllaDB)
-- Group service: full lifecycle with role-based permissions (Owner/Admin/Member), invite system, rate limiting
-- Presence tracking in Redis with Pub/Sub fan-out
-- Docker infra: all volumes use local .data/ bind mounts
-- PG migrations: 005_create_groups.sql (groups, group_members, group_invites)
-- 66 passing unit tests, clippy clean, fmt clean
-- E2E tested: register -> login -> create group -> add members -> list conversations
+## Phase 3 Status — COMPLETE
+Edit/delete/reactions + server search. All P0 fixes from Phase 2 review applied.
 
-### Known Issues (to fix in Phase 3)
-1. `user_conversations` deletion has race condition (last_message_at changes between query and delete)
-2. `add_member` + `member_count` increment not in same PG transaction
-3. No user existence validation when adding group members
-
-## Phase 3 Status — IN PROGRESS
-Branch: `feat/phase3-edit-delete-reactions-search`
-See: `docs/phase3-implementation-notes.md`
+### What Works (Phase 1 + 2 + 3)
+- **Proto**: Envelope with 10 payload types (message, ack, delivery_ack, read_receipt, edit, delete, typing, presence, group_event, reaction)
+- **Common**: UUIDv7 IDs (MessageId, UserId, ConversationId, EventId, GroupId), config, crypto, errors, time, redis_keys — 39 tests
+- **Auth**: OTP + JWT via Ed25519 with HKDF key derivation, timing-safe OTP
+- **Connection server**: JWT auth on WS connect, bounded channels (1000), ping/pong keepalive
+- **Message router**: SEND/ACK/DELIVERY_ACK/READ_RECEIPT + Edit/Delete/Reaction handlers with validation (sender ownership, 48h window), 8 persistence methods
+- **API Gateway**: JWT auth middleware, user profile, group CRUD (10 endpoints), conversation routes (ScyllaDB), message actions (4 endpoints via Kafka), search endpoint
+- **Group service**: Full lifecycle with role-based permissions, invite system, rate limiting, atomic member+count, user existence validation
+- **Search service**: Decrypt-and-scan with membership validation, content preview snippets, cursor pagination
+- **Presence**: Redis with Pub/Sub fan-out
+- **Infra**: Docker Compose with local .data/ bind mounts, PG migrations through 005
+- **Tests**: 70 passing unit tests, clippy clean, fmt clean
 
 ## Phase Completion Criteria
 Before moving to the next phase, ALL of these must pass:

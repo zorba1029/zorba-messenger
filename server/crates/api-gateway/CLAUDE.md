@@ -1,29 +1,33 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
-## Current Status: 70% — Core Wiring Complete
-- `AppState` struct with `Arc<AuthService>` + `AppConfig` — **done**
-- Auth middleware validates JWT tokens and injects `UserId` into request extensions — **done**
-- Auth routes wired via `messenger_auth_service::routes::auth_routes()` — **done**
-- User profile routes: `GET/PUT /api/v1/users/me` with PostgreSQL queries — **done**
-- Conversation routes: stubs returning not-implemented errors (needs ScyllaDB) — **done**
-- Rate limiting middleware not yet wired (P1)
+## Current Status: 90% — Phase 3 Complete
+- `AppState` with AuthService, GroupService, SearchService, Kafka producer, PG pool, ScyllaDB session
+- Auth middleware validates JWT tokens and injects `UserId` into request extensions
+- User profile routes: `GET/PUT /api/v1/users/me` with PostgreSQL queries
+- Conversation routes: real ScyllaDB queries (list, create 1:1, message history with pagination)
+- Group routes: 10 endpoints (CRUD, members, roles, invites) via GroupService
+- Message action routes: edit, delete, add/remove reaction — publish to Kafka for async processing
+- Search route: `GET /search` delegates to SearchService
+- Rate limiting middleware not yet wired (P2)
 - Binary crate (has `main.rs`) — runs on port 8080
 
 ### What Exists
-- `main.rs`: Full Axum server — connects PG + Redis, creates AuthService, wires protected + public routes
-- `state.rs`: `AppState` struct shared across handlers
+- `main.rs`: Full Axum server — connects PG + Redis + ScyllaDB + Kafka, creates all services
+- `state.rs`: `AppState` with AuthService, GroupService, SearchService, FutureProducer, PgPool, ScyllaDB Session
 - `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips auth paths, injects `UserId`
-- `routes/users.rs`: GET/PUT `/users/me` — real PostgreSQL queries
-- `routes/conversations.rs`: Stub routes for `/conversations` and `/conversations/{id}/messages`
+- `routes/users.rs`: GET/PUT `/users/me` — PostgreSQL queries
+- `routes/conversations.rs`: Real ScyllaDB-backed conversation CRUD + message history
+- `routes/groups.rs`: 10 group management endpoints via GroupService
+- `routes/messages.rs`: 4 message action endpoints (edit, delete, reaction add/remove) via Kafka
+- `routes/search.rs`: Search endpoint via SearchService
 - `routes/auth.rs`: Delegation comment (auth wired from auth-service in main.rs)
 - `health.rs`: `/health` and `/ready` endpoints
 - `openapi.rs`: Swagger UI at `/swagger-ui`
 
-### Remaining for Phase 2
-1. Wire ScyllaDB into AppState for conversation/message queries
-2. Add rate limiting middleware
-3. Add WebSocket upgrade route (or rely on connection-server directly)
-4. Add OpenAPI annotations to all endpoints
+### Remaining
+1. Rate limiting middleware
+2. Media upload routes (Phase 4)
+3. OpenAPI annotations on all endpoints
 
 ## Purpose
 HTTP REST entry point for all non-realtime operations. Handles authentication, routing to internal services, rate limiting, and OpenAPI documentation.
@@ -45,21 +49,44 @@ HTTP REST entry point for all non-realtime operations. Handles authentication, r
 
 ## Route Structure
 ```
-POST   /api/v1/auth/register        → auth-service
-POST   /api/v1/auth/login           → auth-service
-POST   /api/v1/auth/refresh         → auth-service
-GET    /api/v1/users/me             → user profile
-PUT    /api/v1/users/me             → update profile
-POST   /api/v1/users/me/avatar      → media-service
-GET    /api/v1/conversations        → list conversations
-POST   /api/v1/conversations        → create 1:1 conversation
-GET    /api/v1/conversations/:id/messages?before=&limit= → message history
-POST   /api/v1/groups               → group-service
-PUT    /api/v1/groups/:id           → group-service
-POST   /api/v1/groups/:id/members   → group-service
-POST   /api/v1/media/upload         → media-service (presigned URL)
-GET    /api/v1/search?q=            → search-service
-GET    /ws                          → WebSocket upgrade
+# Auth (public)
+POST   /api/v1/auth/register                                → auth-service
+POST   /api/v1/auth/login                                   → auth-service
+POST   /api/v1/auth/verify                                  → auth-service
+POST   /api/v1/auth/refresh                                 → auth-service
+
+# User (protected)
+GET    /api/v1/users/me                                     → user profile
+PUT    /api/v1/users/me                                     → update profile
+
+# Conversations (protected)
+GET    /api/v1/conversations                                → list conversations (ScyllaDB)
+POST   /api/v1/conversations                                → create 1:1 conversation
+GET    /api/v1/conversations/:id/messages?before=&limit=    → message history
+
+# Groups (protected)
+POST   /api/v1/groups                                       → create group
+GET    /api/v1/groups/:id                                   → get group
+PUT    /api/v1/groups/:id                                   → update group (admin+)
+DELETE /api/v1/groups/:id                                   → delete group (owner)
+GET    /api/v1/groups/:id/members                           → list members
+POST   /api/v1/groups/:id/members                           → add members
+DELETE /api/v1/groups/:id/members/:uid                      → remove member
+PUT    /api/v1/groups/:id/members/:uid/role                 → change role
+POST   /api/v1/groups/:id/invite                            → create invite
+POST   /api/v1/groups/join/:code                            → join via invite
+
+# Message Actions (protected, async via Kafka)
+PUT    /api/v1/conversations/:id/messages/:msg_id           → edit message
+DELETE /api/v1/conversations/:id/messages/:msg_id           → delete message
+POST   /api/v1/conversations/:id/messages/:msg_id/reactions → add reaction
+DELETE /api/v1/conversations/:id/messages/:msg_id/reactions/:emoji → remove reaction
+
+# Search (protected)
+GET    /api/v1/search?q=&conversation_id=&before_seq=&limit= → search messages
+
+# Future (Phase 4)
+POST   /api/v1/media/upload                                 → media-service (presigned URL)
 ```
 
 ## Middleware Stack (order matters)

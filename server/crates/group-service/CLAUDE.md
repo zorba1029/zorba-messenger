@@ -1,9 +1,14 @@
 # server/crates/group-service/ — Group Chat Management
 
-## Current Status: 0% — Empty Stub Crate
-- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
-- Planned for **Phase 2** (group chat + member management)
-- Library crate — will be used as a dependency by api-gateway and message-router
+## Current Status: 100% — Phase 2 + Phase 3 P0 Fixes Complete
+- Full group lifecycle: create, get, update, delete, with role-based permissions
+- Member management: add (with user existence validation), remove, leave, role change
+- Invite system: create invite codes, join via invite, expiry + max uses
+- Dual-write: PostgreSQL (metadata) + ScyllaDB (conversation_members, user_conversations)
+- Atomic add_member + member_count increment via PG transaction
+- Rate limiting: max 10 group creations per user per day (Redis)
+- 18 unit tests (models, error mapping, invite code generation)
+- Library crate — used as dependency by api-gateway
 
 ## Purpose
 Group creation, member management, roles/permissions, group metadata. Uses PostgreSQL for group metadata + ScyllaDB for group messages (via message-router).

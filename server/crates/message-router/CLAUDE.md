@@ -1,19 +1,21 @@
 # server/crates/message-router/ — Message Routing & Persistence
 
-## Current Status: 90% — All P1 Fixed
+## Current Status: 95% — Phase 3 Complete
 - Kafka consumer reads from `messages.inbound`, persists to ScyllaDB — works
 - Recipient resolution queries `conversation_members` table and routes to each member
-- **DELIVERY_ACK processing**: routed back to original sender for ✓✓ UI
-- **READ_RECEIPT processing**: updates `last_read_seq` in ScyllaDB, routes to original sender for blue check
-- **Message validation**: checks conversation exists + sender membership before processing SEND
+- **SEND**: validates conversation + membership, assigns sequence, encrypts, persists, routes
+- **DELIVERY_ACK**: routed back to original sender for ✓✓ UI
+- **READ_RECEIPT**: updates `last_read_seq` in ScyllaDB, routes to original sender for blue check
+- **EDIT**: validates sender ownership + 48h window, re-encrypts, updates edit_version, broadcasts
+- **DELETE**: delete-for-everyone (soft delete, broadcast) or delete-for-me (add to deleted_for set)
+- **REACTION**: add/remove emoji reactions via read-modify-write on MAP<TEXT, FROZEN<SET<UUID>>>, broadcasts
 - **SYNC_REQUEST**: deferred with clear TODO and implementation notes in router.rs
-- No EDIT/DELETE support (Phase 3)
 - Binary crate (has `main.rs`) — Kafka consumer only, no HTTP port
 
 ### What Exists
 - `main.rs`: Kafka consumer loop setup
-- `router.rs`: Message dispatching by event type — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, SYNC_REQUEST
-- `persistence.rs`: ScyllaDB writes + queries (persist, get_members, validate, update_last_read_seq)
+- `router.rs`: Message dispatching — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, REACTION, SYNC_REQUEST
+- `persistence.rs`: ScyllaDB writes + queries (persist, get_members, validate, update_last_read_seq, get_sequence_by_message_id, get_message_sender, get_message_timestamp, update_message_content, soft_delete, delete_for_user, add/remove_reaction)
 - `routing.rs`: Kafka produce to `messages.outbound.{server_id}` per recipient
 - `sequence.rs`: Atomic sequence number assignment via Redis INCR
 - `schema/messages.cql`: ScyllaDB DDL (legacy copy, canonical at `server/migrations/scylla/`)
