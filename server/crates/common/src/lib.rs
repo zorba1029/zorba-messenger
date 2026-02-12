@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod error;
 pub mod id;
 pub mod proto;
+pub mod redis_keys;
 pub mod time;
 
 // Re-export commonly used types

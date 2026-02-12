@@ -1,5 +1,27 @@
 # server/crates/connection-server/ — WebSocket Connection Manager
 
+## Current Status: 60% — Plumbing Works, Routing Broken
+- WebSocket accept + Kafka produce/consume pipeline works
+- **CRITICAL BUG**: `kafka.rs` uses `sender_id` as `recipient_id` — messages route back to sender (P0)
+- No real JWT authentication — reads `sender_id` from envelope, trusts the client (P1)
+- `UnboundedSender` used for per-connection channels — no backpressure (P1)
+- Sends WebSocket Ping but doesn't verify Pong receipt (P1)
+- 3 `unwrap()` calls in production code — must replace with `?` or error handling (P1)
+- Binary crate (has `main.rs`) — runs on port 8081
+
+### What Exists
+- `main.rs`: Axum server with WebSocket upgrade route
+- `ws.rs`: Per-connection WebSocket handler (read/write loop)
+- `kafka.rs`: Kafka producer (inbound) + consumer (outbound) — **routing bug here**
+- `server.rs`: `ConnectionServer` struct with DashMap, Kafka clients, Redis
+- `presence.rs`: Publishes online/offline to Redis on connect/disconnect (uses `common::redis_keys`)
+
+### Must Fix Before Phase 2
+1. Fix recipient resolution — look up recipient's server_id in Redis, route to their outbound topic
+2. Add JWT validation on WebSocket connect (verify token, extract user_id)
+3. Replace `UnboundedSender` with bounded channel (e.g., capacity 1000)
+4. Replace `unwrap()` calls with proper error handling
+
 ## Purpose
 The CORE realtime component. Maintains persistent WebSocket connections with clients, routes messages between clients and Kafka, handles online/offline transitions.
 

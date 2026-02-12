@@ -116,16 +116,98 @@ message Envelope {
 5. **Phase 5** (2w): K8s deployment + load testing
 6. **Phase 6** (optional): Secret chat (1:1 E2EE)
 
+## Phase 1 Status — INCOMPLETE
+Phase 1 code is committed but has blocking bugs. These MUST be fixed before Phase 2.
+
+### What Works
+- Proto schemas complete (Envelope, MessageContent, auth, sync, presence — oneof pattern)
+- Common crate 95% complete (UUIDv7 IDs, config, crypto, errors, time — 29 tests)
+- Basic auth flow (OTP + JWT via Ed25519) functional end-to-end
+- WebSocket accept + Kafka produce/consume plumbing in connection-server
+- ScyllaDB message persistence (schema + basic writes) in message-router
+- Presence tracking in Redis (online/offline/last_seen), typing rate limits
+- 38 passing unit tests, clippy clean, fmt clean
+
+### P0 Bugs (Must Fix Before Phase 2)
+1. **Message routing sends to SENDER not RECIPIENT** — connection-server/src/kafka.rs uses sender_id as recipient_id; message-router has no recipient resolution
+2. **API Gateway auth middleware defined but never applied** to the Axum router
+3. **API Gateway has no AppState** — handlers can't reach DB pools or services
+4. **API Gateway missing routes** — only 3 of 15+ routes exist (all return errors)
+5. **Auth Ed25519 key derived from raw string bytes** — no KDF (use HKDF or pre-generated keys)
+6. **Auth access token TTL is 3600s** — should be 900s (15 min)
+7. **Message router CQL syntax error** — extra comma in conversations table definition
+8. **Connection server: no real JWT auth** — reads sender_id from envelope, no token validation
+
+### P1 Issues (Important)
+- ACK/DELIVERY_ACK/READ_RECEIPT events logged and discarded (not processed)
+- No delta sync (SYNC_REQUEST handler missing)
+- Presence: no Redis Pub/Sub fan-out for typing/presence updates
+- Connection server: UnboundedSender (no backpressure), broken pong detection
+- Auth: timing-safe OTP comparison not used
+- Message router: no validation (sender exists, conversation exists, membership)
+- 3 `unwrap()` calls in connection-server production code
+
+## Phase Completion Criteria
+Before moving to the next phase, ALL of these must pass:
+1. `cargo build --workspace`, `cargo clippy`, `cargo fmt`, `cargo test` all clean
+2. All P0 bugs from previous phase fixed
+3. E2E smoke test: register → login → WS connect → send message → recipient receives
+4. Docker Compose infra + all binaries start without crash
+
+## Local Development
+
+### Prerequisites
+- Rust (via rustup), Docker (OrbStack recommended), buf, protoc
+
+### Start Infrastructure
+```bash
+docker compose -f docker-compose.dev.yml up -d
+# Starts: PostgreSQL:5432, ScyllaDB:9042, Redis:6379, Kafka:9092, MinIO:9000
+```
+
+### Service Port Assignments
+| Service | Port | Protocol |
+|---------|------|----------|
+| api-gateway | 8080 | HTTP |
+| connection-server | 8081 | WebSocket |
+| message-router | (none) | Kafka consumer only |
+| PostgreSQL | 5432 | TCP |
+| ScyllaDB | 9042 | CQL |
+| Redis | 6379 | TCP |
+| Kafka | 9092 | TCP |
+| MinIO | 9000 | HTTP |
+
+### Binary vs Library Crates
+**Binaries** (have `main.rs`, run as separate processes):
+- `api-gateway` — HTTP REST server
+- `connection-server` — WebSocket server
+- `message-router` — Kafka consumer (no HTTP)
+
+**Libraries** (used as dependencies by other crates):
+- `common` — shared types, config, crypto, errors, proto
+- `auth-service` — used by api-gateway
+- `presence-service` — used by connection-server
+- `group-service`, `media-service`, `push-service`, `search-service` — empty stubs (Phase 2+)
+
+### Database Migrations
+Schemas are in `server/migrations/` (canonical source of truth):
+- PostgreSQL: `server/migrations/pg/001_create_users.sql` through `004_create_contact_hashes.sql`
+- ScyllaDB: `server/migrations/scylla/001_create_keyspace.cql`, `002_create_tables.cql`
+- Legacy copy: `server/crates/message-router/schema/messages.cql` (kept in sync)
+- TODO: Add `sqlx migrate` for PostgreSQL, CQL scripts runner for ScyllaDB
+
 ## Agent Teams Structure
 When using Claude Code Agent Teams, spawn teammates per domain:
-- **team-gateway**: API Gateway + Auth
-- **team-messaging**: Connection Server + Message Router
-- **team-storage**: ScyllaDB schemas + Kafka consumers
-- **team-presence**: Presence + Typing indicators
-- **team-group**: Group chat + Channels
-- **team-media**: Media upload + WebRTC signaling
-- **team-mobile**: KMP shared + Android + iOS
-- **team-infra**: K8s manifests + Docker + CI/CD
+- **proto-engineer**: Proto schemas in `proto/` — buf lint/generate
+- **backend-core**: `common/`, `connection-server/`, `message-router/` — core messaging pipeline
+- **backend-api**: `api-gateway/`, `auth-service/` — REST API + auth
+- **infra-engineer**: `k8s/`, `scripts/`, Docker Compose — infrastructure
+
+For Phase 2+, additional teams:
+- **team-group**: Group chat + channels (`group-service/`)
+- **team-media**: Media upload + WebRTC signaling (`media-service/`, `push-service/`)
+- **team-mobile**: KMP shared + Android + iOS (`mobile/`)
+- **team-infra**: K8s manifests + monitoring (`k8s/`)
 
 ## Git Convention
 - Branch: `feat/`, `fix/`, `refactor/`, `docs/`

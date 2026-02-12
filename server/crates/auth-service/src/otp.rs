@@ -1,6 +1,6 @@
 //! OTP (One-Time Password) generation and validation
 
-use messenger_common::AppError;
+use messenger_common::{redis_keys, AppError};
 use rand::Rng;
 use redis::AsyncCommands;
 use sha2::{Digest, Sha256};
@@ -33,7 +33,7 @@ pub async fn store_otp(
     let phone_hash = hash_phone(phone_number);
 
     // Check rate limit
-    let rate_limit_key = format!("otp_rate_limit:{}", phone_hash);
+    let rate_limit_key = redis_keys::otp_rate_limit(&phone_hash);
     let count: i32 = redis.get(&rate_limit_key).await.unwrap_or(0);
 
     if count >= OTP_RATE_LIMIT_MAX {
@@ -43,7 +43,7 @@ pub async fn store_otp(
     }
 
     // Store OTP
-    let otp_key = format!("otp:{}", phone_hash);
+    let otp_key = redis_keys::otp(&phone_hash);
     let _: () = redis
         .set_ex(&otp_key, otp_code, OTP_TTL_SECONDS)
         .await
@@ -73,7 +73,7 @@ pub async fn validate_otp(
     otp_code: &str,
 ) -> Result<bool, AppError> {
     let phone_hash = hash_phone(phone_number);
-    let otp_key = format!("otp:{}", phone_hash);
+    let otp_key = redis_keys::otp(&phone_hash);
 
     let stored_otp: Option<String> = redis
         .get(&otp_key)

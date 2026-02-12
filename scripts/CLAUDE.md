@@ -22,10 +22,13 @@ echo "Waiting for ScyllaDB..."
 until docker exec scylladb cqlsh -e "SELECT now() FROM system.local" 2>/dev/null; do sleep 2; done
 
 # 4. Init ScyllaDB schema
-docker exec -i scylladb cqlsh < server/migrations/scylla/001_init.cql
+docker exec -i scylladb cqlsh < server/migrations/scylla/001_create_keyspace.cql
+docker exec -i scylladb cqlsh < server/migrations/scylla/002_create_tables.cql
 
 # 5. Init PostgreSQL schema
-docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/001_init.sql
+for f in server/migrations/pg/*.sql; do
+  docker exec -i postgres psql -U messenger -d messenger < "$f"
+done
 
 # 6. Generate Protobuf
 cd proto && buf generate

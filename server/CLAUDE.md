@@ -63,13 +63,23 @@ ALL crates depend on `common`. It provides:
 ## Inter-Service Communication
 ```
 Client ←WebSocket→ ConnectionServer ←Kafka→ MessageRouter → ScyllaDB
-                                                          → PresenceService (Redis)
-                                                          → PushService (FCM/APNs)
-Client ←HTTP/REST→ APIGateway → AuthService (PostgreSQL)
+                        │                                  → PushService (FCM/APNs)
+                        └→ PresenceService (Redis)  [library, linked into connection-server]
+
+Client ←HTTP/REST→ APIGateway → AuthService (PostgreSQL)   [library, linked into api-gateway]
                               → GroupService (PostgreSQL + ScyllaDB)
                               → MediaService (MinIO/S3)
                               → SearchService (ScyllaDB)
 ```
+Note: auth-service and presence-service are **library crates**, not standalone processes.
+They are compiled into the binary that uses them (api-gateway and connection-server respectively).
+
+## Server ID (`server_id`)
+Each connection-server instance has a unique `server_id` used for Kafka topic routing.
+- In K8s: set from pod name (`HOSTNAME` env var)
+- In local dev: set via config (e.g., `"local-1"`)
+- Used to create per-instance Kafka topic: `messages.outbound.{server_id}`
+- MessageRouter looks up user's server_id in Redis to know where to route
 
 ## Configuration
 Use `config` crate with layered config:
@@ -115,10 +125,52 @@ impl IntoResponse for AppError { /* ... axum response conversion */ }
 - trace_id propagated across services via headers
 - `RUST_LOG=messenger=debug,tower_http=debug` for dev
 
+## Proto → Rust Code Flow
+1. Edit `.proto` files in `proto/messenger/v1/`
+2. Run: `cd proto && buf generate`
+3. Output lands in: `server/crates/common/src/gen/messenger.v1.rs`
+4. `common/build.rs` runs `prost-build` to compile `.proto` → Rust
+5. `common/src/lib.rs` re-exports as `pub mod proto`
+6. All crates access proto types via: `use common::proto::*`
+
+## Adding a New API Endpoint
+1. Define request/response in `.proto` files (if new wire types needed)
+2. Add handler function in the appropriate service crate (e.g., `auth-service/src/routes.rs`)
+3. Add route in `api-gateway/src/routes.rs` → `Router::new().route(...)`
+4. Wire the handler to AppState (ensure it has access to needed DB pools/services)
+5. Add `#[utoipa::path]` annotation for OpenAPI docs
+6. Add unit test in the service crate's `#[cfg(test)]` module
+
+## Database Migrations
+Migration files live in `server/migrations/` (canonical source of truth):
+```
+migrations/
+├── pg/
+│   ├── 001_create_users.sql
+│   ├── 002_create_devices.sql
+│   ├── 003_create_refresh_tokens.sql
+│   └── 004_create_contact_hashes.sql
+└── scylla/
+    ├── 001_create_keyspace.cql
+    └── 002_create_tables.cql
+```
+
+Apply manually for now:
+```bash
+# PostgreSQL
+docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/001_create_users.sql
+docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/002_create_devices.sql
+# ... etc.
+
+# ScyllaDB
+docker exec -i scylladb cqlsh < server/migrations/scylla/001_create_keyspace.cql
+docker exec -i scylladb cqlsh < server/migrations/scylla/002_create_tables.cql
+```
+
 ## Docker Build
 Multi-stage Dockerfile per service:
 ```dockerfile
-FROM rust:1.84-slim AS builder
+FROM rust:latest AS builder
 WORKDIR /app
 COPY . .
 RUN cargo build --release --bin api-gateway

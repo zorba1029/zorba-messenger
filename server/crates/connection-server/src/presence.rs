@@ -2,7 +2,7 @@
 
 use crate::server::ServerState;
 use anyhow::Result;
-use messenger_common::{time::now_ms, UserId};
+use messenger_common::{redis_keys, time::now_ms, UserId};
 use redis::AsyncCommands;
 use std::time::Duration;
 use tracing::{debug, error};
@@ -22,7 +22,7 @@ impl PresenceService {
         let mut redis = self.state.redis.lock().await;
 
         // Key: presence:{user_id}
-        let key = format!("presence:{}", user_id);
+        let key = redis_keys::presence(&user_id);
 
         // Set online status with server_id and timestamp
         let value = format!("{}:{}", server_id, now_ms());
@@ -39,13 +39,13 @@ impl PresenceService {
         let mut redis = self.state.redis.lock().await;
 
         // Key: presence:{user_id}
-        let key = format!("presence:{}", user_id);
+        let key = redis_keys::presence(&user_id);
 
         // Delete presence key
         let _: () = redis.del(&key).await?;
 
         // Set last_seen timestamp
-        let last_seen_key = format!("last_seen:{}", user_id);
+        let last_seen_key = redis_keys::last_seen(&user_id);
         let _: () = redis.set(last_seen_key, now_ms()).await?;
 
         debug!("Set user {} offline", user_id);
@@ -56,7 +56,7 @@ impl PresenceService {
     pub async fn refresh_presence(&self, user_id: UserId) -> Result<()> {
         let mut redis = self.state.redis.lock().await;
 
-        let key = format!("presence:{}", user_id);
+        let key = redis_keys::presence(&user_id);
 
         // Refresh TTL to 5 minutes
         let _: () = redis.expire(&key, 300).await?;
@@ -70,7 +70,7 @@ impl PresenceService {
     pub async fn get_user_server(&self, user_id: UserId) -> Result<Option<String>> {
         let mut redis = self.state.redis.lock().await;
 
-        let key = format!("presence:{}", user_id);
+        let key = redis_keys::presence(&user_id);
         let value: Option<String> = redis.get(&key).await?;
 
         if let Some(val) = value {

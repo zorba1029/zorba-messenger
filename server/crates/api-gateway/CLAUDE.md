@@ -1,5 +1,24 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
+## Current Status: 25% — Stubs Only
+- Auth middleware is **defined** but **never applied** to the router (P0)
+- No `AppState` struct — handlers cannot access DB pools or services (P0)
+- Only 3 of 15+ planned routes exist, and all return stub errors (P0)
+- No rate limiting middleware wired
+- No OpenAPI/Swagger UI
+- Binary crate (has `main.rs`) — runs on port 8080
+
+### What Exists
+- `main.rs`: Axum server setup with basic CORS + tracing middleware
+- `routes.rs`: 3 auth routes (register, verify, refresh) — forwarding to auth-service
+- `middleware.rs`: JWT auth middleware function (defined but not `.layer()`'d onto router)
+
+### Must Fix Before Phase 2
+1. Wire auth middleware onto the router (skip for `/auth/*` and `/health`)
+2. Create `AppState` with PostgreSQL pool, Redis connection, service handles
+3. Add remaining Phase 1 routes: `GET /users/me`, `GET/POST /conversations`, `GET /conversations/:id/messages`, `GET /ws` (WebSocket upgrade)
+4. Pass `AppState` to all handlers via `.with_state()`
+
 ## Purpose
 HTTP REST entry point for all non-realtime operations. Handles authentication, routing to internal services, rate limiting, and OpenAPI documentation.
 

@@ -1,5 +1,28 @@
 # server/crates/message-router/ — Message Routing & Persistence
 
+## Current Status: 50% — Core Pipeline Exists, Routing Broken
+- Kafka consumer reads from `messages.inbound`, persists to ScyllaDB — this works
+- **CRITICAL BUG**: No recipient resolution — routes messages back to sender instead of conversation members (P0)
+- ~~CQL syntax error~~: Fixed — trailing comma removed from `conversations` table. Canonical migrations at `server/migrations/scylla/`
+- ACK/DELIVERY_ACK/READ_RECEIPT events are logged but **discarded** — not processed (P1)
+- No EDIT/DELETE support (P2, Phase 3)
+- No SYNC_REQUEST handler — offline delta sync not implemented (P1)
+- No validation: doesn't check sender exists, conversation exists, or sender membership (P1)
+- Binary crate (has `main.rs`) — Kafka consumer only, no HTTP port
+
+### What Exists
+- `main.rs`: Kafka consumer loop setup
+- `consumer.rs`: Reads envelopes from Kafka, dispatches by event type
+- `persistence.rs`: ScyllaDB writes for messages (INSERT works, but routing is wrong)
+- `schema/messages.cql`: ScyllaDB DDL (has CQL syntax error in `conversations` table)
+- `routing.rs`: Kafka produce to outbound topic — but targets sender, not recipient
+
+### Must Fix Before Phase 2
+1. Implement recipient resolution: look up conversation members, find each member's server_id in Redis, route to their `messages.outbound.{server_id}`
+2. Fix CQL syntax error in conversations table (remove extra comma)
+3. Process ACK events (update delivery status in ScyllaDB)
+4. Process READ_RECEIPT events (update `last_read_seq` in `conversation_members`)
+
 ## Purpose
 Central message processing service. Consumes from Kafka, persists to ScyllaDB, routes to recipients, manages offline queue.
 

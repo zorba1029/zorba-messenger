@@ -1,14 +1,14 @@
-# Claude Code Agent Teams — Messenger Project 운영 가이드
+# Claude Code Agent Teams — Messenger Project Guide
 
-## 사전 설정
+## Prerequisites
 ```bash
 export CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1
 cd zorba-messenger && claude
 ```
 
-## Phase 1: 1:1 텍스트 메시징 (2-3주)
+## Phase 1: 1:1 Text Messaging (2-3 weeks)
 
-### 프롬프트
+### Prompt
 ```
 Create an agent team called "phase1-messaging" with these teammates:
 
@@ -23,18 +23,24 @@ Create an agent team called "phase1-messaging" with these teammates:
 Use Sonnet for each teammate. Enable delegate mode for the lead.
 ```
 
-### 완료 기준
-- OTP → JWT, WebSocket + Protobuf 송수신, ScyllaDB 저장, offline_queue + Delta Sync, 읽음 확인, cargo test 통과
+### Completion Criteria
+- OTP → JWT auth flow works end-to-end
+- WebSocket + Protobuf send/receive works
+- ScyllaDB message persistence works
+- Offline queue + Delta Sync works
+- Read receipts processed
+- `cargo test --workspace` passes
 
-## Phase 2-5: 동일 패턴으로 팀 구성
-- Phase 2: group-service, presence-service, message-router 그룹 fan-out
-- Phase 3: EDIT/DELETE/REACTION, search-service, link preview
-- Phase 4: media-service, push-service, KMP shared module 시작
+## Phase 2-5: Same Pattern, Different Teams
+- Phase 2: group-service, presence-service fan-out, message-router group routing
+- Phase 3: EDIT/DELETE/REACTION events, search-service, link preview
+- Phase 4: media-service, push-service, KMP shared module start
 - Phase 5: K8s manifests, Prometheus/Grafana, k6 load tests
 
-## 핵심 팁
-1. **CLAUDE.md 계층**: 루트 → 하위 디렉토리 순으로 자동 로드됨
-2. **common crate 먼저**: 다른 crate의 의존성이므로 Phase 1 초반에 완성
-3. **Delegate mode**: 리드는 조율만, 코드는 teammate가 작성
-4. **비용**: teammate는 Sonnet, 리드만 Opus
-5. **독립 빌드**: 각 crate가 독립 컴파일 → 병렬 작업 충돌 없음
+## Key Tips
+1. **CLAUDE.md hierarchy**: Root → subdirectory CLAUDE.md files auto-load in context
+2. **Common crate first**: Other crates depend on it — complete early in each phase
+3. **Delegate mode**: Lead coordinates only, teammates write code
+4. **Cost optimization**: Use Sonnet for teammates, Opus for lead only
+5. **Independent builds**: Each crate compiles independently → parallel work with no conflicts
+6. **Check Current Status**: Each crate CLAUDE.md has a "Current Status" section — read it before starting work

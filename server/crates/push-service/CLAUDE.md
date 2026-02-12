@@ -1,5 +1,10 @@
 # server/crates/push-service/ — Push Notifications (FCM/APNs)
 
+## Current Status: 0% — Empty Stub Crate
+- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
+- Planned for **Phase 4** (media transfer + push notifications)
+- Will be a binary crate consuming from Kafka topic `notifications.pending`
+
 ## Purpose
 Send push notifications to offline users when they receive messages. Consumes from Kafka, sends via FCM (Android) and APNs (iOS).
 

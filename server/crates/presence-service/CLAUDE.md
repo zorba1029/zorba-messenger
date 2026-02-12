@@ -1,5 +1,24 @@
 # server/crates/presence-service/ — Presence & Typing Indicators
 
+## Current Status: 60% — Basic CRUD Works, No Fan-out
+- Presence set/get/delete in Redis works (online, offline, last_seen)
+- Typing indicator rate limiting works (1 per second per user per conversation)
+- **Missing**: Redis Pub/Sub fan-out for presence/typing updates to other users (P1)
+- No unit tests (P1)
+- Batch presence query is sequential `HGET` calls — should use `MGET` or pipeline (P2)
+- Library crate (no `main.rs`) — used as a dependency by connection-server
+
+### What Exists
+- `lib.rs`: PresenceService struct with Redis connection
+- `presence.rs`: set_online, set_offline, get_presence, get_server_for_user
+- `typing.rs`: set_typing with rate limiting (Redis SETEX + check)
+- Redis key patterns centralized in `common::redis_keys` — no inline format strings
+
+### Must Fix Before Phase 2
+1. Implement Redis Pub/Sub: publish presence changes to `presence:{conversation_id}` channel
+2. Connection-server must subscribe to channels for active conversations
+3. Add unit tests for presence and typing
+
 ## Purpose
 Tracks user online/offline status, last seen time, and typing indicators. All data in Redis (ephemeral by nature).
 

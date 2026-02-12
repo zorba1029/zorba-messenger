@@ -2,7 +2,7 @@
 
 use crate::persistence::PersistenceService;
 use anyhow::Result;
-use messenger_common::{ConversationId, UserId};
+use messenger_common::{redis_keys, ConversationId, UserId};
 use rdkafka::producer::{FutureProducer, FutureRecord};
 use redis::AsyncCommands;
 use std::sync::Arc;
@@ -38,7 +38,7 @@ impl RoutingService {
         envelope_data: &[u8],
     ) -> Result<()> {
         // Check if user is online (presence in Redis)
-        let presence_key = format!("presence:{}", recipient_id);
+        let presence_key = redis_keys::presence(recipient_id);
         let presence: Option<String> = redis.get(&presence_key).await?;
 
         if let Some(presence_val) = presence {

@@ -1,7 +1,7 @@
 //! Batch presence queries for contact lists
 
 use anyhow::Result;
-use messenger_common::UserId;
+use messenger_common::{redis_keys, UserId};
 use redis::{aio::MultiplexedConnection, AsyncCommands};
 use std::sync::Arc;
 
@@ -17,10 +17,7 @@ pub async fn get_presence_batch(
     let mut results = Vec::with_capacity(user_ids.len());
 
     // Build keys for MGET
-    let presence_keys: Vec<String> = user_ids
-        .iter()
-        .map(|id| format!("presence:{}", id))
-        .collect();
+    let presence_keys: Vec<String> = user_ids.iter().map(redis_keys::presence).collect();
 
     // Use pipeline to get all presence hashes efficiently
     for (idx, user_id) in user_ids.iter().enumerate() {
@@ -48,7 +45,7 @@ pub async fn get_presence_batch(
             })
         } else {
             // User is offline, check last_seen
-            let last_seen_key = format!("last_seen:{}", user_id);
+            let last_seen_key = redis_keys::last_seen(user_id);
             let last_seen: Option<i64> = conn.get(&last_seen_key).await?;
 
             Some(PresenceStatus {

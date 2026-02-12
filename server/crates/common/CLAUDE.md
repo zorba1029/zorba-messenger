@@ -1,5 +1,22 @@
 # server/crates/common/ — Shared Types & Utilities
 
+## Current Status: 95% — Complete and Well-Tested
+- All core types implemented: UUIDv7 ID newtypes, AppConfig, AppError, crypto, time utils
+- 29 passing unit tests (serialization roundtrips, crypto encrypt/decrypt, ID generation)
+- Proto codegen via `build.rs` works — generates `messenger.v1.rs` from `.proto` files
+- Missing: ScyllaDB `FromCqlVal`/`ToCqlVal` traits on ID types (deferred, using raw Uuid for now)
+- Missing: sqlx `Type`/`Encode`/`Decode` traits on ID types (deferred, using raw Uuid for now)
+- Library crate — depended on by ALL other crates
+
+### What Exists
+- `id.rs`: `MessageId`, `UserId`, `ConversationId`, `EventId` newtypes with `new()`, `timestamp_ms()`
+- `config.rs`: `AppConfig` with layered loading (default.toml → env.toml → env vars)
+- `error.rs`: `AppError` enum with `IntoResponse` for Axum
+- `crypto.rs`: AES-256-GCM encrypt/decrypt helpers
+- `time.rs`: Timestamp utilities (unix ms precision)
+- `redis_keys.rs`: Centralized Redis key patterns for all services (9 functions, documented TTLs)
+- `gen/messenger.v1.rs`: Generated protobuf types (Envelope, MessageContent, etc.)
+
 ## Purpose
 Foundation crate used by ALL other server crates. Contains types, config, errors, and generated Protobuf code.
 

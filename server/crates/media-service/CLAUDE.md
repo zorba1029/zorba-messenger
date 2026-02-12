@@ -1,5 +1,10 @@
 # server/crates/media-service/ — Media Upload, Processing & Delivery
 
+## Current Status: 0% — Empty Stub Crate
+- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
+- Planned for **Phase 4** (media transfer + WebRTC calls)
+- Library crate — will be used as a dependency by api-gateway
+
 ## Purpose
 Handle file uploads (images, videos, audio, documents), generate thumbnails, serve media. Uses MinIO (dev) / S3 (prod) for storage.
 

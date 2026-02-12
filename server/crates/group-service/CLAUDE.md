@@ -1,5 +1,10 @@
 # server/crates/group-service/ — Group Chat Management
 
+## Current Status: 0% — Empty Stub Crate
+- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
+- Planned for **Phase 2** (group chat + member management)
+- Library crate — will be used as a dependency by api-gateway and message-router
+
 ## Purpose
 Group creation, member management, roles/permissions, group metadata. Uses PostgreSQL for group metadata + ScyllaDB for group messages (via message-router).
 

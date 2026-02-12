@@ -1,7 +1,7 @@
 //! Typing indicator management with rate limiting
 
 use anyhow::Result;
-use messenger_common::{time::now_ms, ConversationId, UserId};
+use messenger_common::{redis_keys, time::now_ms, ConversationId, UserId};
 use redis::{aio::MultiplexedConnection, AsyncCommands};
 use std::sync::Arc;
 
@@ -31,11 +31,11 @@ pub async fn start_typing(
     }
 
     // Set typing indicator with TTL
-    let typing_key = format!("typing:{}:{}", conversation_id, user_id);
+    let typing_key = redis_keys::typing(&conversation_id, &user_id);
     let _: () = conn.set_ex(&typing_key, "1", TYPING_TTL).await?;
 
     // Update last typing timestamp for rate limiting
-    let rate_limit_key = format!("typing_rate:{}:{}", conversation_id, user_id);
+    let rate_limit_key = redis_keys::typing_rate(&conversation_id, &user_id);
     let _: () = conn.set_ex(&rate_limit_key, now_ms(), 1).await?;
 
     Ok(())
@@ -49,7 +49,7 @@ pub async fn stop_typing(
 ) -> Result<()> {
     let mut conn = redis.lock().await;
 
-    let typing_key = format!("typing:{}:{}", conversation_id, user_id);
+    let typing_key = redis_keys::typing(&conversation_id, &user_id);
     let _: () = conn.del(&typing_key).await?;
 
     Ok(())
@@ -63,7 +63,7 @@ pub async fn is_typing(
 ) -> Result<bool> {
     let mut conn = redis.lock().await;
 
-    let typing_key = format!("typing:{}:{}", conversation_id, user_id);
+    let typing_key = redis_keys::typing(&conversation_id, &user_id);
     let exists: bool = conn.exists(&typing_key).await?;
 
     Ok(exists)
@@ -77,7 +77,7 @@ pub async fn get_typing_users(
     let mut conn = redis.lock().await;
 
     // Scan for typing:{conversation_id}:* keys
-    let pattern = format!("typing:{}:*", conversation_id);
+    let pattern = redis_keys::typing_scan(&conversation_id);
     let keys: Vec<String> = conn.keys(&pattern).await?;
 
     let mut user_ids = Vec::new();
@@ -99,7 +99,7 @@ async fn check_rate_limit(
     conversation_id: ConversationId,
     user_id: UserId,
 ) -> Result<bool> {
-    let rate_limit_key = format!("typing_rate:{}:{}", conversation_id, user_id);
+    let rate_limit_key = redis_keys::typing_rate(&conversation_id, &user_id);
 
     let last_typing: Option<i64> = conn.get(&rate_limit_key).await?;
 

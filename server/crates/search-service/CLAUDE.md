@@ -1,5 +1,10 @@
 # server/crates/search-service/ — Message Search
 
+## Current Status: 0% — Empty Stub Crate
+- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
+- Planned for **Phase 3** (edit/delete/reactions + server search)
+- Library crate — will be used as a dependency by api-gateway
+
 ## Purpose
 Server-side full-text message search. Since we use server-side encryption (not E2EE), the server can decrypt and search message content.
 

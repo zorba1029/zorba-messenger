@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     type            TINYINT,  -- 0=direct, 1=group
     created_at      TIMESTAMP,
     last_message_at TIMESTAMP,
-    last_sequence   BIGINT,
+    last_sequence   BIGINT
 );
 
 -- Conversation members

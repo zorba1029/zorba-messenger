@@ -1,7 +1,7 @@
 //! Presence tracking (online/offline status)
 
 use anyhow::Result;
-use messenger_common::{time::now_ms, UserId};
+use messenger_common::{redis_keys, time::now_ms, UserId};
 use redis::{aio::MultiplexedConnection, AsyncCommands};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -28,7 +28,7 @@ pub async fn set_online(
     let mut conn = redis.lock().await;
 
     // Set presence hash
-    let presence_key = format!("presence:{}", user_id);
+    let presence_key = redis_keys::presence(&user_id);
     let timestamp = now_ms();
 
     let _: () = redis::pipe()
@@ -47,7 +47,7 @@ pub async fn set_online(
         .await?;
 
     // Set user_server mapping for routing
-    let user_server_key = format!("user_server:{}", user_id);
+    let user_server_key = redis_keys::user_server(&user_id);
     let _: () = conn
         .set_ex(&user_server_key, server_id, PRESENCE_TTL_U64)
         .await?;
@@ -62,9 +62,9 @@ pub async fn set_offline(
 ) -> Result<()> {
     let mut conn = redis.lock().await;
 
-    let presence_key = format!("presence:{}", user_id);
-    let user_server_key = format!("user_server:{}", user_id);
-    let last_seen_key = format!("last_seen:{}", user_id);
+    let presence_key = redis_keys::presence(&user_id);
+    let user_server_key = redis_keys::user_server(&user_id);
+    let last_seen_key = redis_keys::last_seen(&user_id);
     let timestamp = now_ms();
 
     // Delete presence and user_server
@@ -84,8 +84,8 @@ pub async fn refresh_presence(
 ) -> Result<()> {
     let mut conn = redis.lock().await;
 
-    let presence_key = format!("presence:{}", user_id);
-    let user_server_key = format!("user_server:{}", user_id);
+    let presence_key = redis_keys::presence(&user_id);
+    let user_server_key = redis_keys::user_server(&user_id);
 
     // Update last_seen and refresh TTL
     let timestamp = now_ms();
@@ -111,7 +111,7 @@ pub async fn get_presence(
 ) -> Result<Option<PresenceStatus>> {
     let mut conn = redis.lock().await;
 
-    let presence_key = format!("presence:{}", user_id);
+    let presence_key = redis_keys::presence(&user_id);
 
     // Try to get presence hash
     let result: Vec<Option<String>> = conn
@@ -135,7 +135,7 @@ pub async fn get_presence(
         }))
     } else {
         // User is offline, check last_seen
-        let last_seen_key = format!("last_seen:{}", user_id);
+        let last_seen_key = redis_keys::last_seen(&user_id);
         let last_seen: Option<i64> = conn.get(&last_seen_key).await?;
 
         Ok(Some(PresenceStatus {
@@ -154,7 +154,7 @@ pub async fn get_user_server(
 ) -> Result<Option<String>> {
     let mut conn = redis.lock().await;
 
-    let user_server_key = format!("user_server:{}", user_id);
+    let user_server_key = redis_keys::user_server(&user_id);
     let server_id: Option<String> = conn.get(&user_server_key).await?;
 
     Ok(server_id)
