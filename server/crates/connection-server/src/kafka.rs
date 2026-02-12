@@ -11,6 +11,7 @@ use rdkafka::{
     producer::FutureProducer,
     ClientConfig, Message,
 };
+use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
 pub struct KafkaService {
@@ -128,15 +129,23 @@ impl KafkaService {
         // Find the WebSocket sender for this user
         if let Some(tx) = self.state.connections.get(&recipient_id) {
             // Send the message to the WebSocket
-            if tx.send(payload.to_vec()).is_err() {
-                warn!(
-                    "Failed to send message to user {}: channel closed",
-                    recipient_id
-                );
-                // Connection is dead, remove it
-                self.state.connections.remove(&recipient_id);
-            } else {
-                debug!("Message delivered to user {}", recipient_id);
+            match tx.try_send(payload.to_vec()) {
+                Ok(()) => {
+                    debug!("Message delivered to user {}", recipient_id);
+                }
+                Err(mpsc::error::TrySendError::Full(_)) => {
+                    warn!(
+                        "Channel full for user {}: slow consumer, dropping message",
+                        recipient_id
+                    );
+                }
+                Err(mpsc::error::TrySendError::Closed(_)) => {
+                    warn!(
+                        "Failed to send message to user {}: channel closed",
+                        recipient_id
+                    );
+                    self.state.connections.remove(&recipient_id);
+                }
             }
         } else {
             debug!("User {} not connected to this server", recipient_id);

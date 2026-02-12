@@ -52,6 +52,14 @@ pub async fn set_online(
         .set_ex(&user_server_key, server_id, PRESENCE_TTL_U64)
         .await?;
 
+    // Publish presence update for fan-out
+    let update_msg = format!("{}:online:{}", user_id, timestamp);
+    let _: () = redis::cmd("PUBLISH")
+        .arg("presence:updates")
+        .arg(&update_msg)
+        .query_async(&mut *conn)
+        .await?;
+
     Ok(())
 }
 
@@ -73,6 +81,14 @@ pub async fn set_offline(
 
     // Set last_seen
     let _: () = conn.set(last_seen_key, timestamp).await?;
+
+    // Publish presence update for fan-out
+    let update_msg = format!("{}:offline:{}", user_id, timestamp);
+    let _: () = redis::cmd("PUBLISH")
+        .arg("presence:updates")
+        .arg(&update_msg)
+        .query_async(&mut *conn)
+        .await?;
 
     Ok(())
 }

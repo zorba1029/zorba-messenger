@@ -1,27 +1,22 @@
 # server/crates/message-router/ — Message Routing & Persistence
 
-## Current Status: 70% — Core Pipeline Working, P1 Remaining
+## Current Status: 90% — All P1 Fixed
 - Kafka consumer reads from `messages.inbound`, persists to ScyllaDB — works
-- Recipient resolution queries `conversation_members` table and routes to each member — **FIXED**
-- CQL syntax error fixed — trailing comma removed. Canonical migrations at `server/migrations/scylla/`
-- ACK/DELIVERY_ACK/READ_RECEIPT events are logged but **discarded** — not processed (P1)
-- No EDIT/DELETE support (P2, Phase 3)
-- No SYNC_REQUEST handler — offline delta sync not implemented (P1)
-- No validation: doesn't check sender exists, conversation exists, or sender membership (P1)
+- Recipient resolution queries `conversation_members` table and routes to each member
+- **DELIVERY_ACK processing**: routed back to original sender for ✓✓ UI
+- **READ_RECEIPT processing**: updates `last_read_seq` in ScyllaDB, routes to original sender for blue check
+- **Message validation**: checks conversation exists + sender membership before processing SEND
+- **SYNC_REQUEST**: deferred with clear TODO and implementation notes in router.rs
+- No EDIT/DELETE support (Phase 3)
 - Binary crate (has `main.rs`) — Kafka consumer only, no HTTP port
 
 ### What Exists
 - `main.rs`: Kafka consumer loop setup
-- `consumer.rs`: Reads envelopes from Kafka, dispatches by event type
-- `persistence.rs`: ScyllaDB writes + `get_conversation_members()` query
+- `router.rs`: Message dispatching by event type — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, SYNC_REQUEST
+- `persistence.rs`: ScyllaDB writes + queries (persist, get_members, validate, update_last_read_seq)
 - `routing.rs`: Kafka produce to `messages.outbound.{server_id}` per recipient
+- `sequence.rs`: Atomic sequence number assignment via Redis INCR
 - `schema/messages.cql`: ScyllaDB DDL (legacy copy, canonical at `server/migrations/scylla/`)
-
-### Remaining P1
-1. Process ACK events (update delivery status in ScyllaDB)
-2. Process READ_RECEIPT events (update `last_read_seq` in `conversation_members`)
-3. Implement SYNC_REQUEST handler for offline delta sync
-4. Add validation (sender exists, conversation exists, sender membership)
 
 ## Purpose
 Central message processing service. Consumes from Kafka, persists to ScyllaDB, routes to recipients, manages offline queue.

@@ -2,6 +2,7 @@
 
 use crate::server::ServerState;
 use anyhow::Result;
+use futures::StreamExt;
 use messenger_common::{redis_keys, time::now_ms, UserId};
 use redis::AsyncCommands;
 use std::time::Duration;
@@ -84,8 +85,101 @@ impl PresenceService {
         Ok(None)
     }
 
+    /// Subscribe to presence updates via Redis Pub/Sub and forward to connected clients
+    pub async fn subscribe_presence_updates(&self) -> Result<()> {
+        use messenger_common::gen::{
+            envelope, Envelope, EventType, PresenceStatus, PresenceUpdate,
+        };
+        use prost::Message as _;
+
+        // Create a separate Redis connection for Pub/Sub (can't share with regular commands)
+        let redis_url = &self.state.config.redis.url;
+        let client = redis::Client::open(redis_url.as_str())?;
+        let mut pubsub = client.get_async_pubsub().await?;
+
+        pubsub.subscribe("presence:updates").await?;
+        debug!("Subscribed to presence:updates channel");
+
+        let mut msg_stream = pubsub.on_message();
+
+        while let Some(msg) = msg_stream.next().await {
+            let payload: String = match msg.get_payload() {
+                Ok(p) => p,
+                Err(e) => {
+                    error!("Failed to get presence update payload: {}", e);
+                    continue;
+                }
+            };
+
+            // Parse "user_id:status:timestamp"
+            let parts: Vec<&str> = payload.splitn(3, ':').collect();
+            if parts.len() != 3 {
+                error!("Invalid presence update format: {}", payload);
+                continue;
+            }
+
+            let user_id_str = parts[0];
+            let status_str = parts[1];
+            let timestamp: i64 = parts[2].parse().unwrap_or(0);
+
+            let status = match status_str {
+                "online" => PresenceStatus::Online,
+                "offline" => PresenceStatus::Offline,
+                _ => PresenceStatus::Unspecified,
+            };
+
+            let presence_update = PresenceUpdate {
+                user_id: user_id_str.to_string(),
+                status: status as i32,
+                last_seen_at: timestamp,
+                device_id: String::new(),
+            };
+
+            let envelope = Envelope {
+                event_id: uuid::Uuid::now_v7().to_string(),
+                r#type: EventType::PresenceUpdate as i32,
+                conversation_id: String::new(),
+                sender_id: user_id_str.to_string(),
+                timestamp,
+                server_meta: None,
+                payload: Some(envelope::Payload::Presence(presence_update)),
+            };
+
+            let envelope_bytes = envelope.encode_to_vec();
+
+            // Broadcast to all connected users except the one whose presence changed
+            let changed_user_id: Option<UserId> = user_id_str.parse().ok();
+
+            for entry in self.state.connections.iter() {
+                if let Some(ref changed_id) = changed_user_id {
+                    if entry.key() == changed_id {
+                        continue;
+                    }
+                }
+                if entry.value().try_send(envelope_bytes.clone()).is_err() {
+                    debug!("Failed to forward presence update to {}", entry.key());
+                }
+            }
+
+            debug!(
+                "Broadcast presence update: {} is {}",
+                user_id_str, status_str
+            );
+        }
+
+        Ok(())
+    }
+
     /// Run heartbeat loop to refresh presence for all connected users
     pub async fn run_heartbeat(self) -> Result<()> {
+        // Spawn presence Pub/Sub subscriber as a background task
+        let pubsub_self = self.clone();
+        tokio::spawn(async move {
+            if let Err(e) = pubsub_self.subscribe_presence_updates().await {
+                error!("Presence Pub/Sub subscriber error: {}", e);
+            }
+        });
+
         let mut interval = tokio::time::interval(Duration::from_secs(120));
 
         loop {

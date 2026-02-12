@@ -1,25 +1,22 @@
 # server/crates/connection-server/ — WebSocket Connection Manager
 
-## Current Status: 70% — Routing Fixed, P1 Remaining
+## Current Status: 90% — All P1 Fixed
 - WebSocket accept + Kafka produce/consume pipeline works
-- Kafka consumer uses message key (recipient_id) for routing — **FIXED** (was using sender_id)
-- No real JWT authentication — reads `sender_id` from envelope, trusts the client (P1)
-- `UnboundedSender` used for per-connection channels — no backpressure (P1)
-- Sends WebSocket Ping but doesn't verify Pong receipt (P1)
-- 3 `unwrap()` calls in production code — must replace with `?` or error handling (P1)
+- Kafka consumer uses message key (recipient_id) for routing
+- **JWT authentication on WS connect**: client sends JWT as first Text frame, server validates and extracts UserId from claims
+- **Bounded channels** (capacity 1000) with backpressure — `try_send()` in kafka.rs and keepalive.rs
+- **Pong detection**: AtomicBool flag shared between keepalive and recv tasks; dead connections detected
+- **No `expect()`/`unwrap()`** in production code — all replaced with `?` or graceful error handling
+- **Presence Pub/Sub**: subscribes to `presence:updates` Redis channel, broadcasts to connected clients
 - Binary crate (has `main.rs`) — runs on port 8081
 
 ### What Exists
 - `main.rs`: Axum server with WebSocket upgrade route
-- `ws.rs`: Per-connection WebSocket handler (read/write loop)
-- `kafka.rs`: Kafka producer (inbound) + consumer (outbound) — uses Kafka key for recipient resolution
-- `server.rs`: `ConnectionServer` struct with DashMap, Kafka clients, Redis
-- `presence.rs`: Publishes online/offline to Redis on connect/disconnect (uses `common::redis_keys`)
-
-### Remaining P1
-1. Add JWT validation on WebSocket connect (verify token, extract user_id)
-2. Replace `UnboundedSender` with bounded channel (e.g., capacity 1000)
-3. Replace `unwrap()` calls with proper error handling
+- `ws.rs`: Per-connection WebSocket handler with JWT auth, bounded channels, pong tracking
+- `kafka.rs`: Kafka producer (inbound) + consumer (outbound) with try_send backpressure
+- `server.rs`: `ConnectionServer` struct with DashMap, Kafka clients, Redis; bounded WsSender type
+- `keepalive.rs`: Ping/Pong keepalive with dead connection detection via AtomicBool
+- `presence.rs`: Publishes online/offline to Redis, subscribes to presence Pub/Sub for fan-out
 
 ## Purpose
 The CORE realtime component. Maintains persistent WebSocket connections with clients, routes messages between clients and Kafka, handles online/offline transitions.

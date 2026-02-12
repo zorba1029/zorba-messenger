@@ -121,4 +121,51 @@ impl PersistenceService {
 
         Ok(())
     }
+
+    /// Update last_read_seq for a user in a conversation
+    pub async fn update_last_read_seq(
+        &self,
+        conversation_id: &ConversationId,
+        user_id: &UserId,
+        sequence_num: i64,
+    ) -> Result<()> {
+        let query =
+            "UPDATE conversation_members SET last_read_seq = ? WHERE conversation_id = ? AND user_id = ?";
+        self.session
+            .query_unpaged(query, (sequence_num, conversation_id.0, user_id.0))
+            .await?;
+        debug!(
+            "Updated last_read_seq to {} for user {} in conversation {}",
+            sequence_num, user_id, conversation_id
+        );
+        Ok(())
+    }
+
+    /// Check if a conversation exists
+    pub async fn validate_conversation_exists(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> Result<bool> {
+        let query = "SELECT conversation_id FROM conversations WHERE conversation_id = ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0,))
+            .await?;
+        Ok(result.rows.is_some_and(|rows| !rows.is_empty()))
+    }
+
+    /// Check if a user is a member of a conversation
+    pub async fn validate_membership(
+        &self,
+        conversation_id: &ConversationId,
+        user_id: &UserId,
+    ) -> Result<bool> {
+        let query =
+            "SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id = ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0, user_id.0))
+            .await?;
+        Ok(result.rows.is_some_and(|rows| !rows.is_empty()))
+    }
 }

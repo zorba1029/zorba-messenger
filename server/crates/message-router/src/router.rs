@@ -119,15 +119,23 @@ impl MessageRouter {
         match envelope.r#type() {
             EventType::Send => self.handle_send(envelope, payload).await,
             EventType::Ack => {
-                debug!("ACK received");
+                debug!("ACK received: no further processing needed (message already persisted and routed)");
                 Ok(())
             }
             EventType::DeliveryAck => {
-                debug!("DELIVERY_ACK received");
-                Ok(())
+                debug!("Processing DELIVERY_ACK");
+                self.handle_delivery_ack(envelope, payload).await
             }
             EventType::ReadReceipt => {
-                debug!("READ_RECEIPT received");
+                debug!("Processing READ_RECEIPT");
+                self.handle_read_receipt(envelope, payload).await
+            }
+            EventType::SyncRequest => {
+                // TODO: Implement delta sync — query messages_by_conversation WHERE sequence_num > last_sequence,
+                // batch into SYNC_RESPONSE messages (max 100 per batch), deliver to requesting client.
+                // This requires: (1) parsing SyncRequest payload, (2) reading from ScyllaDB,
+                // (3) constructing SyncResponse envelopes, (4) routing back to requester.
+                warn!("SYNC_REQUEST received but not yet implemented (deferred to separate task)");
                 Ok(())
             }
             _ => {
@@ -141,6 +149,34 @@ impl MessageRouter {
         // Parse IDs
         let conversation_id: ConversationId = envelope.conversation_id.parse()?;
         let sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Validate conversation exists
+        if !self
+            .persistence
+            .validate_conversation_exists(&conversation_id)
+            .await?
+        {
+            warn!(
+                "Message rejected: conversation {} does not exist",
+                conversation_id
+            );
+            return Err(anyhow::anyhow!("Conversation does not exist"));
+        }
+
+        // Validate sender is a member
+        if !self
+            .persistence
+            .validate_membership(&conversation_id, &sender_id)
+            .await?
+        {
+            warn!(
+                "Message rejected: user {} is not a member of conversation {}",
+                sender_id, conversation_id
+            );
+            return Err(anyhow::anyhow!(
+                "Sender is not a member of the conversation"
+            ));
+        }
 
         // Assign sequence number
         let mut redis = self.redis.lock().await;
@@ -171,6 +207,65 @@ impl MessageRouter {
             sender_id, conversation_id, sequence_num
         );
 
+        Ok(())
+    }
+
+    async fn handle_delivery_ack(&self, envelope: Envelope, envelope_data: &[u8]) -> Result<()> {
+        let conversation_id: ConversationId = envelope.conversation_id.parse()?;
+        let ack_sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Route DELIVERY_ACK to all other members (the original message sender)
+        let members = self
+            .persistence
+            .get_conversation_members(&conversation_id)
+            .await?;
+        let mut redis = self.redis.lock().await;
+        for member_id in members {
+            if member_id != ack_sender_id {
+                self.routing
+                    .route_to_recipient(&mut redis, &member_id, &conversation_id, envelope_data)
+                    .await?;
+            }
+        }
+
+        info!(
+            "Routed DELIVERY_ACK from {} in conversation {}",
+            ack_sender_id, conversation_id
+        );
+        Ok(())
+    }
+
+    async fn handle_read_receipt(&self, envelope: Envelope, envelope_data: &[u8]) -> Result<()> {
+        let conversation_id: ConversationId = envelope.conversation_id.parse()?;
+        let reader_id: UserId = envelope.sender_id.parse()?;
+
+        // Update last_read_seq if server_meta has sequence_num
+        if let Some(ref server_meta) = envelope.server_meta {
+            if server_meta.sequence_num > 0 {
+                self.persistence
+                    .update_last_read_seq(&conversation_id, &reader_id, server_meta.sequence_num)
+                    .await?;
+            }
+        }
+
+        // Route READ_RECEIPT to all other members (the original sender)
+        let members = self
+            .persistence
+            .get_conversation_members(&conversation_id)
+            .await?;
+        let mut redis = self.redis.lock().await;
+        for member_id in members {
+            if member_id != reader_id {
+                self.routing
+                    .route_to_recipient(&mut redis, &member_id, &conversation_id, envelope_data)
+                    .await?;
+            }
+        }
+
+        info!(
+            "Routed READ_RECEIPT from {} in conversation {}",
+            reader_id, conversation_id
+        );
         Ok(())
     }
 }

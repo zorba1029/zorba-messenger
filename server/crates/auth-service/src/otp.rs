@@ -81,7 +81,12 @@ pub async fn validate_otp(
         .map_err(|e| AppError::Redis(format!("failed to get OTP: {}", e)))?;
 
     match stored_otp {
-        Some(stored) if stored == otp_code => {
+        Some(stored)
+            if stored.len() == otp_code.len() && {
+                use subtle::ConstantTimeEq;
+                stored.as_bytes().ct_eq(otp_code.as_bytes()).into()
+            } =>
+        {
             // OTP is valid, delete it (single use)
             let _: () = redis
                 .del(&otp_key)

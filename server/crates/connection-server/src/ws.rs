@@ -11,6 +11,8 @@ use futures::{SinkExt, StreamExt};
 use messenger_common::{gen::Envelope, UserId};
 use prost::Message as _;
 use rdkafka::producer::FutureRecord;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
@@ -24,8 +26,8 @@ pub async fn handle_websocket(ws: WebSocketUpgrade, State(state): State<ServerSt
 async fn handle_connection(socket: WebSocket, state: ServerState) {
     let (mut ws_tx, mut ws_rx) = socket.split();
 
-    // Wait for authentication message (first message must contain user_id)
-    let user_id = match authenticate(&mut ws_rx).await {
+    // Wait for authentication message (first message must be JWT token as Text frame)
+    let user_id = match authenticate(&mut ws_rx, &state.config.auth.jwt_secret).await {
         Ok(id) => id,
         Err(e) => {
             error!("Authentication failed: {}", e);
@@ -35,8 +37,8 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
 
     info!("User {} connected", user_id);
 
-    // Create channel for outbound messages
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    // Create bounded channel for outbound messages (backpressure at 1000)
+    let (tx, mut rx) = mpsc::channel(1000);
 
     // Register connection
     state.connections.insert(user_id, tx.clone());
@@ -47,6 +49,9 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
         error!("Failed to set presence online: {}", e);
     }
 
+    // Shared pong-received flag for keepalive detection
+    let pong_received = Arc::new(AtomicBool::new(true));
+
     // Spawn task to send messages from channel to WebSocket
     let mut send_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -56,14 +61,16 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
         }
     });
 
-    // Spawn keepalive task
+    // Spawn keepalive task with pong detection
     let keepalive_tx = tx.clone();
+    let pong_received_keepalive = pong_received.clone();
     let mut keepalive_task = tokio::spawn(async move {
-        keepalive::run_keepalive(keepalive_tx).await;
+        keepalive::run_keepalive(keepalive_tx, pong_received_keepalive).await;
     });
 
     // Handle incoming messages from WebSocket
     let state_clone = state.clone();
+    let pong_received_recv = pong_received.clone();
     let mut recv_task = tokio::spawn(async move {
         while let Some(Ok(msg)) = ws_rx.next().await {
             match msg {
@@ -74,6 +81,7 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
                 }
                 Message::Pong(_) => {
                     debug!("Received pong from {}", user_id);
+                    pong_received_recv.store(true, Ordering::Release);
                 }
                 Message::Close(_) => {
                     info!("Client {} requested close", user_id);
@@ -115,8 +123,8 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
 }
 
 /// Authenticate the WebSocket connection
-/// First message should contain the user_id (extracted from JWT in a real impl)
-async fn authenticate<S>(ws_rx: &mut S) -> Result<UserId, String>
+/// Client must send JWT token as first Text frame
+async fn authenticate<S>(ws_rx: &mut S, jwt_secret: &str) -> Result<UserId, String>
 where
     S: StreamExt<Item = Result<Message, axum::Error>> + Unpin,
 {
@@ -128,20 +136,19 @@ where
         .map_err(|e| format!("WebSocket error: {}", e))?;
 
     match msg {
-        Message::Binary(data) => {
-            // Decode protobuf envelope
-            let envelope =
-                Envelope::decode(&data[..]).map_err(|e| format!("Invalid protobuf: {}", e))?;
+        Message::Text(token) => {
+            let token = token.trim();
+            let claims = messenger_auth_service::jwt::validate_token(token, jwt_secret)
+                .map_err(|e| format!("JWT validation failed: {}", e))?;
 
-            // Parse user_id from sender_id field
-            let user_id: UserId = envelope
-                .sender_id
+            let user_id: UserId = claims
+                .sub
                 .parse()
-                .map_err(|e| format!("Invalid user_id: {}", e))?;
+                .map_err(|e| format!("Invalid user_id in token: {}", e))?;
 
             Ok(user_id)
         }
-        _ => Err("First message must be binary (protobuf)".to_string()),
+        _ => Err("First message must be text (JWT token)".to_string()),
     }
 }
 

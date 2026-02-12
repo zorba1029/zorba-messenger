@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 messenger-common = { path = "../common" }
+messenger-auth-service = { path = "../auth-service" }
 tokio = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 serde = { workspace = true }

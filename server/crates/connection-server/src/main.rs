@@ -36,9 +36,7 @@ async fn main() -> Result<()> {
     info!("Connection server initialized");
 
     // Bind server address
-    let addr: SocketAddr = format!("{}:{}", config.server.host, config.server.port)
-        .parse()
-        .expect("Invalid server address");
+    let addr: SocketAddr = format!("{}:{}", config.server.host, config.server.port).parse()?;
 
     info!("Starting HTTP server on {}", addr);
 

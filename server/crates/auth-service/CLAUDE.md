@@ -1,25 +1,21 @@
 # server/crates/auth-service/ — Authentication & User Management
 
-## Current Status: 85% — Core Auth Secure
+## Current Status: 95% — All P1 Fixed
 - OTP generation, storage in Redis, and verification works
+- **Timing-safe OTP comparison** using `subtle::ConstantTimeEq` with length guard
 - JWT token creation and validation works (EdDSA / Ed25519)
-- Ed25519 key derived via HKDF-SHA256 (salt: `messenger-ed25519-jwt`, info: `jwt-signing-key`) — **FIXED**
-- Access token TTL defaults to 900s (15 min) — **FIXED**
-- OTP comparison is not timing-safe — use constant-time compare (P1)
+- Ed25519 key derived via HKDF-SHA256 (salt: `messenger-ed25519-jwt`, info: `jwt-signing-key`)
+- Access token TTL defaults to 900s (15 min)
 - SQL migration files at `server/migrations/pg/` (001-004)
 - No `contact_hashes` implementation yet (P2)
-- Library crate (no `main.rs`) — used as a dependency by api-gateway
+- Library crate (no `main.rs`) — used as dependency by api-gateway and connection-server
 
 ### What Exists
 - `lib.rs`: AuthService struct with PostgreSQL pool + Redis + JWT keys
-- `otp.rs`: OTP generation (6-digit), Redis storage with TTL, verification
+- `otp.rs`: OTP generation (6-digit), Redis storage with TTL, constant-time verification
 - `jwt.rs`: EdDSA token creation/validation, Claims struct, HKDF key derivation
 - `routes.rs`: register, verify, refresh handlers (Axum handlers with State)
 - `models.rs`: User, Device, RefreshToken structs
-
-### Remaining P1
-1. Use constant-time comparison for OTP verification
-2. Implement contact_hashes (P2)
 
 ## Purpose
 Phone-number-based OTP authentication, JWT token management, user profile CRUD. Uses PostgreSQL.

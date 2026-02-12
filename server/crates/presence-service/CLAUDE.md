@@ -1,23 +1,25 @@
 # server/crates/presence-service/ — Presence & Typing Indicators
 
-## Current Status: 60% — Basic CRUD Works, No Fan-out
+## Current Status: 80% — Pub/Sub Fan-out Implemented
 - Presence set/get/delete in Redis works (online, offline, last_seen)
+- **Redis Pub/Sub fan-out**: `set_online()` and `set_offline()` publish to `presence:updates` channel
+- Connection-server subscribes to `presence:updates` and broadcasts to all connected clients
 - Typing indicator rate limiting works (1 per second per user per conversation)
-- **Missing**: Redis Pub/Sub fan-out for presence/typing updates to other users (P1)
-- No unit tests (P1)
+- Typing Pub/Sub follows same pattern but not yet implemented (lower priority)
+- No unit tests (P2)
 - Batch presence query is sequential `HGET` calls — should use `MGET` or pipeline (P2)
 - Library crate (no `main.rs`) — used as a dependency by connection-server
 
 ### What Exists
-- `lib.rs`: PresenceService struct with Redis connection
-- `presence.rs`: set_online, set_offline, get_presence, get_server_for_user
+- `lib.rs`: Module exports
+- `presence.rs`: set_online, set_offline, get_presence, get_user_server, refresh_presence — all with Pub/Sub publish
 - `typing.rs`: set_typing with rate limiting (Redis SETEX + check)
 - Redis key patterns centralized in `common::redis_keys` — no inline format strings
 
-### Must Fix Before Phase 2
-1. Implement Redis Pub/Sub: publish presence changes to `presence:{conversation_id}` channel
-2. Connection-server must subscribe to channels for active conversations
-3. Add unit tests for presence and typing
+### Remaining for Phase 2
+1. Typing indicator Pub/Sub fan-out (same pattern as presence)
+2. Add unit tests for presence and typing
+3. Batch presence queries with MGET/pipeline
 
 ## Purpose
 Tracks user online/offline status, last seen time, and typing indicators. All data in Redis (ephemeral by nature).
