@@ -1,49 +1,37 @@
 # Connection Server — Implementation Notes
 
 ## What Was Built
-- **server.rs**: ConnectionServer with DashMap<UserId, WsSender>, Kafka producer/consumer, Redis presence, graceful shutdown (SIGTERM)
-- **ws.rs**: WebSocket upgrade handler, binary frames, per-connection Tokio tasks (send, recv, keepalive), message forwarding to Kafka
-- **kafka.rs**: Producer to messages.inbound, consumer from messages.outbound.{server_id}, message delivery to connected users
-- **presence.rs**: Redis presence tracking (set_online, set_offline, refresh, heartbeat loop every 2min)
-- **keepalive.rs**: Ping every 30s
+- **main.rs**: Axum server with WebSocket upgrade route on port 8081
+- **server.rs**: ConnectionServer with DashMap<UserId, WsSender> (bounded mpsc::Sender), Kafka producer/consumer, Redis presence, graceful shutdown (SIGTERM)
+- **ws.rs**: WebSocket upgrade handler, JWT authentication on connect (first Text frame), binary frames for Protobuf, per-connection Tokio tasks (send, recv, keepalive), message forwarding to Kafka
+- **kafka.rs**: Producer to messages.inbound, consumer from messages.outbound.{server_id}, message delivery to connected users using message key as recipient_id, try_send with backpressure
+- **presence.rs**: Redis presence tracking (set_online, set_offline, refresh, heartbeat loop every 2min), subscribes to `presence:updates` Redis Pub/Sub channel and broadcasts to connected clients
+- **keepalive.rs**: Ping every 30s, pong detection via AtomicBool flag shared between keepalive and recv tasks, dead connection cleanup on pong timeout
+- Binary crate — runs on port 8081
 
-## Critical Issues (P0)
+## Design Decisions
+- DashMap for concurrent connection storage (better than RwLock<HashMap>)
+- Bounded channels (capacity 1000) per connection for backpressure
+- JWT sent as first Text frame on WebSocket connect (not in query params)
+- UserId extracted from JWT claims (not from envelope sender_id)
+- Each connection gets its own Tokio task set (send, recv, keepalive)
+- AtomicBool for pong tracking avoids lock contention in hot path
+- Per-instance Kafka topic: `messages.outbound.{server_id}` for horizontal scaling
 
-### 1. Recipient Routing Bug
-**File**: `kafka.rs:98-104`
-Uses `sender_id` as `recipient_id` — messages route back to sender instead of actual recipients.
-**Fix**: Use the actual recipient_id from the envelope or message routing metadata.
+## Resolved Issues (Phases 1-4)
+- [x] P0: Recipient routing fixed — Kafka consumer uses message key (recipient_id) for routing, not sender_id from envelope
+- [x] P0: JWT authentication implemented — validates JWT on WS connect, extracts UserId from claims, rejects invalid/expired tokens
+- [x] P0: No unwrap/expect in production code — all replaced with `?` operator and graceful error handling
+- [x] P1: Pong detection implemented — AtomicBool flag shared between keepalive and recv tasks; dead connections detected by timeout
+- [x] P1: Bounded channels with backpressure — mpsc::channel(1000) with try_send; slow consumers handled gracefully
+- [x] P1: Presence Pub/Sub subscription — subscribes to `presence:updates` Redis channel, broadcasts presence changes to connected clients
 
-### 2. No Real JWT Authentication
-**File**: `ws.rs:119-146`
-Just reads `sender_id` from the first envelope. No JWT token validation. Any client can impersonate any user.
-**Fix**: Require JWT token in WS upgrade query param or first message, validate with auth-service's jwt module.
-
-### 3. unwrap/expect in Production Code
-- `main.rs:41` — `.expect("Invalid server address")`
-- `server.rs:131` — `.expect("failed to install Ctrl+C handler")`
-- `server.rs:137` — `.expect("failed to install SIGTERM handler")`
-**Fix**: Replace with proper error handling using `?` operator.
-
-## Moderate Issues
-
-### 4. Pong Detection Not Implemented
-**File**: `keepalive.rs:29-30`
-Sends ping but never verifies pong receipt. Dead connections not detected by timeout.
-
-### 5. No Backpressure
-Uses `UnboundedSender` (server.rs:15). No channel size limit. Slow consumers can cause memory exhaustion.
-**Fix**: Use bounded channel (1000 msgs), drop typing indicators first when full.
-
-### 6. No Connection Draining on Shutdown
-Spec requires GOING_AWAY WebSocket frame before closing. Currently just aborts tasks.
-
-## TODOs
-- [ ] P0: Fix recipient routing in kafka.rs (sender_id != recipient_id)
-- [ ] P0: Implement real JWT authentication on WS connect
-- [ ] P0: Remove unwrap/expect from production code
-- [ ] P1: Implement pong detection with 10s timeout
-- [ ] P1: Switch to bounded channels with backpressure
-- [ ] P2: Send GOING_AWAY frame on graceful shutdown
-- [ ] P2: Add Prometheus metrics (connections, messages, latency)
+## Remaining TODOs
+- [ ] P2: Send GOING_AWAY WebSocket frame on graceful shutdown (currently just aborts tasks)
+- [ ] P2: Add Prometheus metrics (ws_connections_active, ws_messages_received_total, ws_messages_sent_total, ws_connection_duration_seconds, kafka_produce_latency_seconds)
 - [ ] P2: Integration tests
+- [ ] P2: Connection draining on SIGTERM (drain existing connections before shutdown)
+
+## Test Coverage
+- 0 unit tests (connection-server is primarily integration-level; all logic depends on WebSocket/Kafka/Redis connections)
+- Tested via manual E2E: register -> login -> WS connect -> send message -> recipient receives

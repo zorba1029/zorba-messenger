@@ -1,57 +1,57 @@
 # Message Router — Implementation Notes
 
 ## What Was Built
-- **router.rs**: MessageRouter with Kafka consumer (messages.inbound), event type dispatch (SEND, ACK, DELIVERY_ACK, READ_RECEIPT)
+- **main.rs**: Kafka consumer loop setup, connects ScyllaDB + Redis + Kafka
+- **router.rs**: MessageRouter with full event type dispatch — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, REACTION, CALL_SIGNAL, SYNC_REQUEST (deferred)
+- **persistence.rs**: ScyllaDB persistence layer with 14 methods:
+  - `persist_message` — encrypt and store to messages_by_conversation
+  - `get_conversation_members` — query conversation_members table
+  - `enqueue_offline_message` — write to offline_queue
+  - `update_last_read_seq` — update last_read_seq for READ_RECEIPT
+  - `validate_conversation_exists` — check conversations table
+  - `validate_membership` — check conversation_members table
+  - `encryption_key` — expose key for re-encryption during edits
+  - `get_sequence_by_message_id` — resolve message_id to sequence_num (ALLOW FILTERING)
+  - `get_message_sender` — get original sender for ownership validation
+  - `get_message_timestamp` — get server_timestamp for 48h window check
+  - `update_message_content` — update encrypted_content + increment edit_version
+  - `soft_delete_message` — set is_deleted=true for delete-for-everyone
+  - `delete_message_for_user` — add user to deleted_for set for delete-for-me
+  - `add_reaction` / `remove_reaction` — read-modify-write on MAP<TEXT, FROZEN<SET<UUID>>>
+- **routing.rs**: Presence lookup in Redis, online routing via Kafka outbound (messages.outbound.{server_id}), offline routing to offline_queue
 - **sequence.rs**: Atomic Redis INCR per conversation for sequence numbers
-- **persistence.rs**: ScyllaDB writes to messages_by_conversation with AES-256-GCM encryption
-- **routing.rs**: Presence lookup in Redis, online routing via Kafka outbound, offline routing to offline_queue
-- **schema/messages.cql**: All 5 ScyllaDB tables (messages_by_conversation, offline_queue, conversations, conversation_members, user_conversations)
-- 0 tests
+- **schema/messages.cql**: All 5 ScyllaDB tables (legacy copy, canonical at `server/migrations/scylla/`)
+- Binary crate — Kafka consumer only, no HTTP port
 
-## Critical Issues (P0)
+## Design Decisions
+- 48-hour edit/delete window enforced server-side (EDIT_DELETE_WINDOW_MS constant)
+- EDIT re-encrypts new content before storing (server-side AES-256-GCM)
+- EDIT reads current edit_version and increments (read-modify-write)
+- DELETE supports two modes: delete-for-everyone (soft delete, broadcast) and delete-for-me (add to deleted_for set, no broadcast)
+- REACTION uses read-modify-write because ScyllaDB MAP<TEXT, FROZEN<SET<UUID>>> requires full value replacement
+- CALL_SIGNAL is ephemeral: relayed directly to target user with no persistence
+- ACK events are no-ops (message already persisted and routed by SEND handler)
+- All message handlers validate sender membership before processing
 
-### 1. No Recipient Resolution
-**File**: `router.rs:156-161`
-Messages route back to sender (echo). Does not query conversation_members for actual recipients.
-**Fix**: Query conversation_members table, iterate over all members except sender, route to each.
+## Resolved Issues (Phases 1-4)
+- [x] P0: Recipient resolution implemented — queries conversation_members table, routes to each member except sender
+- [x] P0: CQL syntax error fixed — trailing comma removed from conversations table
+- [x] P0: Sender/conversation validation implemented — validates conversation exists + sender membership before processing SEND events
+- [x] P1: DELIVERY_ACK routed back to original sender for double-check UI
+- [x] P1: READ_RECEIPT updates last_read_seq in ScyllaDB and routes to original sender for blue check
+- [x] P2: EDIT handling implemented (Phase 3) — validates sender ownership + 48h window, re-encrypts, updates edit_version, broadcasts to members
+- [x] P2: DELETE handling implemented (Phase 3) — delete-for-everyone (soft delete + broadcast) and delete-for-me (add to deleted_for set)
+- [x] P2: REACTION handling implemented (Phase 3) — add/remove emoji reactions via read-modify-write, membership validation, broadcast
+- [x] CALL_SIGNAL handling implemented (Phase 4) — relay to target_user_id, ephemeral (no persistence)
 
-### 2. ACK/DELIVERY_ACK/READ_RECEIPT Not Processed
-**File**: `router.rs:122-131`
-Events are logged and discarded. No persistence, no routing to other participants, no last_read_seq update.
-**Fix**: Implement proper handling — update conversation_members.last_read_seq for READ_RECEIPT, route ACKs to sender.
+## Remaining TODOs
+- [ ] P1: SYNC_REQUEST/SYNC_RESPONSE for delta sync — clear TODO in router.rs with implementation notes (query messages WHERE sequence_num > last_sequence, batch into SYNC_RESPONSE, deliver to requester)
+- [ ] P1: Update conversation metadata on new messages (conversations.last_message_at, conversations.last_sequence, user_conversations)
+- [ ] P2: Trigger push notifications for offline messages (write to notifications.pending Kafka topic)
+- [ ] P2: Ephemeral message TTL support (set ScyllaDB TTL based on ephemeral_ttl field)
+- [ ] P2: Integration tests with real ScyllaDB/Kafka/Redis
+- [ ] P2: get_sequence_by_message_id uses ALLOW FILTERING — consider adding a secondary index or separate lookup table for better performance at scale
 
-### 3. CQL Syntax Error
-**File**: `schema/messages.cql:48`
-Extra trailing comma in `conversations` table definition before closing parenthesis.
-**Fix**: Remove the comma.
-
-### 4. No Sender/Conversation Validation
-**File**: `router.rs:140-168`
-No checks that sender exists, conversation exists, or sender is a member. Anyone can send to any conversation.
-**Fix**: Validate membership before processing.
-
-## Moderate Issues
-
-### 5. No SYNC_REQUEST Implementation
-Delta sync for offline users is not implemented. Critical for reconnection flow.
-
-### 6. No EDIT/DELETE Implementation
-Spec requires handling within 48h window, version tracking, deleted_for sets. Not implemented.
-
-### 7. No Push Notification Trigger
-Offline messages written to queue but push notification service never invoked.
-
-### 8. No Conversation Metadata Updates
-Should update conversations.last_message_at/last_sequence and user_conversations on new messages.
-
-## TODOs
-- [ ] P0: Implement recipient resolution from conversation_members
-- [ ] P0: Fix CQL syntax error in conversations table
-- [ ] P0: Add sender/conversation membership validation
-- [ ] P1: Implement ACK/DELIVERY_ACK/READ_RECEIPT processing
-- [ ] P1: Implement SYNC_REQUEST/SYNC_RESPONSE for delta sync
-- [ ] P1: Update conversation metadata on new messages
-- [ ] P2: Implement EDIT/DELETE handling
-- [ ] P2: Trigger push notifications for offline messages
-- [ ] P2: Add ephemeral message TTL support
-- [ ] P2: Integration tests
+## Test Coverage
+- 0 unit tests (all methods depend on ScyllaDB/Kafka/Redis connections)
+- Tested via manual E2E: send message -> persisted -> routed to recipient -> DELIVERY_ACK -> READ_RECEIPT -> edit -> delete -> reaction
