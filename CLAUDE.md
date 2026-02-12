@@ -12,7 +12,9 @@ Production-scale messaging system on par with KakaoTalk/Telegram/WhatsApp. Desig
 - **File Storage**: MinIO (dev) → S3 + CloudFront (prod)
 - **Web Client**: HTML + CSS + vanilla JS, protobuf.js for WebSocket frames
 - **Desktop Client**: Tauri v2 (Rust + WebView, reuses web-client UI)
-- **Mobile (iOS)**: SwiftUI (iOS-first, developer uses iPhone)
+- **Android**: Kotlin + Coroutines + Jetpack Compose (standalone, no KMP)
+- **iOS**: Swift + SwiftUI (standalone, no KMP)
+- **NO KMP**: Separate native codebases for Android and iOS (simpler, more idiomatic)
 - **Infra**: Kubernetes (OrbStack local → AWS prod via Kustomize)
 
 ## Architecture Decisions
@@ -56,7 +58,8 @@ messenger/
 ├── web-client/            ← Browser chat client (HTML + JS + WebSocket)
 ├── desktop-client/        ← Tauri v2 desktop app (macOS/Windows/Linux)
 ├── mobile/
-│   └── ios/               ← SwiftUI iOS app (iOS-first)
+│   ├── android/           ← Kotlin + Jetpack Compose (standalone)
+│   └── ios/               ← Swift + SwiftUI (standalone)
 ├── k8s/                   ← Kubernetes manifests (Kustomize)
 │   ├── base/
 │   └── overlays/{local,staging,production}/
@@ -118,7 +121,7 @@ message Envelope {
 4. **Phase 4** (2w): Media transfer + push + call signaling — **COMPLETE**
 5. **Phase 5**: Web client (browser chat UI) + E2E infra smoke test
 6. **Phase 6**: Desktop client (Tauri v2) — reuse web-client UI
-7. **Phase 7**: iOS app (SwiftUI) — iOS-first mobile client
+7. **Phase 7**: Mobile apps — iOS (SwiftUI) + Android (Kotlin/Compose), separate codebases
 8. **Phase 8**: K8s deployment + load testing
 9. **Phase 9** (optional): Secret chat (1:1 E2EE)
 
@@ -212,7 +215,8 @@ When using Claude Code Agent Teams, spawn teammates per domain:
 Client teams:
 - **team-web**: Browser chat client (`web-client/`) — HTML + JS + WebSocket + protobuf.js
 - **team-desktop**: Tauri desktop app (`desktop-client/`) — reuse web UI + Rust backend
-- **team-ios**: SwiftUI iOS app (`mobile/ios/`) — native iOS client
+- **team-android**: Kotlin + Jetpack Compose (`mobile/android/`) — standalone native app
+- **team-ios**: Swift + SwiftUI (`mobile/ios/`) — standalone native app
 - **team-infra**: K8s manifests + monitoring (`k8s/`)
 
 ## Git Convention
@@ -229,7 +233,8 @@ All services return structured errors with trace_id for distributed tracing.
 - Integration tests: `server/tests/integration/`
 - E2E tests: web-client manual testing against local Docker Compose infra
 - Load tests: k6 scripts in `scripts/`
-- iOS: XCTest + SwiftUI previews
+- Android: JUnit + Compose UI tests (emulator)
+- iOS: XCTest + SwiftUI previews (iPhone)
 
 ## IMPORTANT Rules
 - NEVER use `unwrap()` in production code. Use `?` operator or explicit error handling.
