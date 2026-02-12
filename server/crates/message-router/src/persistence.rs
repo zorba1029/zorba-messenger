@@ -3,6 +3,7 @@
 use anyhow::Result;
 use messenger_common::{crypto, gen::Envelope, ConversationId, MessageId, UserId};
 use scylla::{Session, SessionBuilder};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tracing::{debug, info};
 
@@ -167,5 +168,244 @@ impl PersistenceService {
             .query_unpaged(query, (conversation_id.0, user_id.0))
             .await?;
         Ok(result.rows.is_some_and(|rows| !rows.is_empty()))
+    }
+
+    /// Get the encryption key (for re-encrypting edited content)
+    pub fn encryption_key(&self) -> &[u8; 32] {
+        &self.encryption_key
+    }
+
+    /// Get sequence number for a message by its message_id
+    pub async fn get_sequence_by_message_id(
+        &self,
+        conversation_id: &ConversationId,
+        message_id: &MessageId,
+    ) -> Result<Option<i64>> {
+        let query = "SELECT sequence_num FROM messages_by_conversation WHERE conversation_id = ? AND message_id = ? ALLOW FILTERING";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0, message_id.0))
+            .await?;
+        if let Some(rows) = result.rows {
+            if let Some(row) = rows.into_iter().next() {
+                let (seq,): (i64,) = row.into_typed()?;
+                return Ok(Some(seq));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Get the sender of a message
+    pub async fn get_message_sender(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+    ) -> Result<Option<UserId>> {
+        let query = "SELECT sender_id FROM messages_by_conversation WHERE conversation_id = ? AND sequence_num = ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0, sequence_num))
+            .await?;
+        if let Some(rows) = result.rows {
+            if let Some(row) = rows.into_iter().next() {
+                let (sender_id,): (uuid::Uuid,) = row.into_typed()?;
+                return Ok(Some(UserId(sender_id)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Get the server timestamp of a message (as unix millis)
+    pub async fn get_message_timestamp(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+    ) -> Result<Option<i64>> {
+        let query = "SELECT server_timestamp FROM messages_by_conversation WHERE conversation_id = ? AND sequence_num = ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0, sequence_num))
+            .await?;
+        if let Some(rows) = result.rows {
+            if let Some(row) = rows.into_iter().next() {
+                let (ts,): (scylla::frame::value::CqlTimestamp,) = row.into_typed()?;
+                return Ok(Some(ts.0));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Update message content (for edits). Reads current edit_version, increments, and writes back.
+    pub async fn update_message_content(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+        encrypted_content: Vec<u8>,
+    ) -> Result<()> {
+        // Read current edit_version
+        let read_query = "SELECT edit_version FROM messages_by_conversation WHERE conversation_id = ? AND sequence_num = ?";
+        let result = self
+            .session
+            .query_unpaged(read_query, (conversation_id.0, sequence_num))
+            .await?;
+        let current_version: i32 = if let Some(rows) = result.rows {
+            if let Some(row) = rows.into_iter().next() {
+                let (v,): (Option<i32>,) = row.into_typed()?;
+                v.unwrap_or(0)
+            } else {
+                0
+            }
+        } else {
+            0
+        };
+
+        let new_version = current_version + 1;
+
+        let update_query = "UPDATE messages_by_conversation SET encrypted_content = ?, edit_version = ? WHERE conversation_id = ? AND sequence_num = ?";
+        self.session
+            .query_unpaged(
+                update_query,
+                (
+                    encrypted_content,
+                    new_version,
+                    conversation_id.0,
+                    sequence_num,
+                ),
+            )
+            .await?;
+
+        debug!(
+            "Updated message content in conversation {} seq {} (edit_version={})",
+            conversation_id, sequence_num, new_version
+        );
+        Ok(())
+    }
+
+    /// Soft-delete a message (delete for everyone)
+    pub async fn soft_delete_message(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+    ) -> Result<()> {
+        let query = "UPDATE messages_by_conversation SET is_deleted = true WHERE conversation_id = ? AND sequence_num = ?";
+        self.session
+            .query_unpaged(query, (conversation_id.0, sequence_num))
+            .await?;
+
+        debug!(
+            "Soft-deleted message in conversation {} seq {}",
+            conversation_id, sequence_num
+        );
+        Ok(())
+    }
+
+    /// Delete a message for a specific user only
+    pub async fn delete_message_for_user(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+        user_id: &UserId,
+    ) -> Result<()> {
+        let query = "UPDATE messages_by_conversation SET deleted_for = deleted_for + ? WHERE conversation_id = ? AND sequence_num = ?";
+        let user_set: HashSet<uuid::Uuid> = HashSet::from([user_id.0]);
+        self.session
+            .query_unpaged(query, (user_set, conversation_id.0, sequence_num))
+            .await?;
+
+        debug!(
+            "Deleted message for user {} in conversation {} seq {}",
+            user_id, conversation_id, sequence_num
+        );
+        Ok(())
+    }
+
+    /// Add a reaction (emoji) from a user to a message.
+    /// Uses read-modify-write since ScyllaDB map-of-frozen-sets requires full replacement.
+    pub async fn add_reaction(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+        emoji: &str,
+        user_id: &UserId,
+    ) -> Result<()> {
+        let mut reactions = self.read_reactions(conversation_id, sequence_num).await?;
+
+        reactions
+            .entry(emoji.to_string())
+            .or_default()
+            .insert(user_id.0);
+
+        self.write_reactions(conversation_id, sequence_num, &reactions)
+            .await?;
+
+        debug!(
+            "Added reaction '{}' from user {} on conversation {} seq {}",
+            emoji, user_id, conversation_id, sequence_num
+        );
+        Ok(())
+    }
+
+    /// Remove a reaction (emoji) from a user on a message.
+    /// Uses read-modify-write since ScyllaDB map-of-frozen-sets requires full replacement.
+    pub async fn remove_reaction(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+        emoji: &str,
+        user_id: &UserId,
+    ) -> Result<()> {
+        let mut reactions = self.read_reactions(conversation_id, sequence_num).await?;
+
+        if let Some(users) = reactions.get_mut(emoji) {
+            users.remove(&user_id.0);
+            if users.is_empty() {
+                reactions.remove(emoji);
+            }
+        }
+
+        self.write_reactions(conversation_id, sequence_num, &reactions)
+            .await?;
+
+        debug!(
+            "Removed reaction '{}' from user {} on conversation {} seq {}",
+            emoji, user_id, conversation_id, sequence_num
+        );
+        Ok(())
+    }
+
+    /// Read the current reactions map for a message
+    async fn read_reactions(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+    ) -> Result<HashMap<String, HashSet<uuid::Uuid>>> {
+        let query = "SELECT reactions FROM messages_by_conversation WHERE conversation_id = ? AND sequence_num = ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0, sequence_num))
+            .await?;
+
+        if let Some(rows) = result.rows {
+            if let Some(row) = rows.into_iter().next() {
+                let (reactions,): (Option<HashMap<String, HashSet<uuid::Uuid>>>,) =
+                    row.into_typed()?;
+                return Ok(reactions.unwrap_or_default());
+            }
+        }
+        Ok(HashMap::new())
+    }
+
+    /// Write the full reactions map for a message
+    async fn write_reactions(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+        reactions: &HashMap<String, HashSet<uuid::Uuid>>,
+    ) -> Result<()> {
+        let query = "UPDATE messages_by_conversation SET reactions = ? WHERE conversation_id = ? AND sequence_num = ?";
+        self.session
+            .query_unpaged(query, (reactions, conversation_id.0, sequence_num))
+            .await?;
+        Ok(())
     }
 }

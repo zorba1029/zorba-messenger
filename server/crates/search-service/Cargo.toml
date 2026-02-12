@@ -11,3 +11,5 @@ uuid = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
+scylla = { workspace = true }
+prost = { workspace = true }

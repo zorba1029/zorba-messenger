@@ -215,6 +215,16 @@ impl GroupService {
             .await?
             .ok_or(GroupError::NotFound)?;
 
+        // Validate that all user IDs refer to existing users
+        if !req.user_ids.is_empty() {
+            let all_exist = db::users_exist(&self.pg_pool, &req.user_ids).await?;
+            if !all_exist {
+                return Err(GroupError::Validation(
+                    "one or more user IDs do not exist".to_string(),
+                ));
+            }
+        }
+
         let mut added = Vec::new();
         for user_id in &req.user_ids {
             match self
@@ -472,7 +482,7 @@ impl GroupService {
         })
     }
 
-    /// Add a single member to both PG and ScyllaDB, increment count
+    /// Add a single member to both PG and ScyllaDB, increment count atomically
     async fn add_single_member(
         &self,
         group_id: GroupId,
@@ -480,11 +490,15 @@ impl GroupService {
         user_id: UserId,
         invited_by: Option<UserId>,
     ) -> Result<GroupMember, GroupError> {
-        // Add to PG
-        let member = db::add_member(&self.pg_pool, group_id, user_id, "member", invited_by).await?;
-
-        // Increment member count
-        db::increment_member_count(&self.pg_pool, group_id, 1).await?;
+        // Add to PG and increment member_count in a single transaction
+        let member = db::add_member_with_count_increment(
+            &self.pg_pool,
+            group_id,
+            user_id,
+            "member",
+            invited_by,
+        )
+        .await?;
 
         // Add to ScyllaDB (role=0 for member)
         scylla_ops::add_conversation_member(

@@ -286,6 +286,68 @@ pub async fn increment_invite_use(pool: &PgPool, invite_id: uuid::Uuid) -> Resul
     Ok(())
 }
 
+/// Add a member and increment the group's member_count in a single transaction.
+/// This ensures count stays consistent even if the process crashes mid-operation.
+pub async fn add_member_with_count_increment(
+    pool: &PgPool,
+    group_id: GroupId,
+    user_id: UserId,
+    role: &str,
+    invited_by: Option<UserId>,
+) -> Result<GroupMember, GroupError> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| GroupError::Database(format!("failed to begin transaction: {}", e)))?;
+
+    let row = sqlx::query(
+        "INSERT INTO group_members (group_id, user_id, role, joined_at, invited_by)
+         VALUES ($1, $2, $3, NOW(), $4)
+         RETURNING group_id, user_id, role, joined_at, invited_by",
+    )
+    .bind(group_id.0)
+    .bind(user_id.0)
+    .bind(role)
+    .bind(invited_by.map(|u| u.0))
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        let msg = e.to_string();
+        if msg.contains("duplicate key") || msg.contains("unique constraint") {
+            GroupError::AlreadyMember
+        } else {
+            GroupError::Database(format!("failed to add member: {}", e))
+        }
+    })?;
+
+    sqlx::query(
+        "UPDATE groups SET member_count = member_count + 1, updated_at = NOW() WHERE id = $1",
+    )
+    .bind(group_id.0)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| GroupError::Database(format!("failed to update member count: {}", e)))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| GroupError::Database(format!("failed to commit transaction: {}", e)))?;
+
+    Ok(row_to_member(&row))
+}
+
+/// Check that all given user IDs exist in the users table
+pub async fn users_exist(pool: &PgPool, user_ids: &[UserId]) -> Result<bool, GroupError> {
+    let ids: Vec<uuid::Uuid> = user_ids.iter().map(|u| u.0).collect();
+    let row = sqlx::query("SELECT COUNT(*) as cnt FROM users WHERE id = ANY($1)")
+        .bind(&ids)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| GroupError::Database(format!("failed to check user existence: {}", e)))?;
+
+    let count: i64 = row.get("cnt");
+    Ok(count == user_ids.len() as i64)
+}
+
 /// List all groups a user belongs to
 pub async fn list_groups_for_user(
     pool: &PgPool,

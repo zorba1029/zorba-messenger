@@ -585,7 +585,7 @@ pub struct Envelope {
     #[prost(message, optional, tag = "20")]
     pub server_meta: ::core::option::Option<ServerMetadata>,
     /// The actual payload (polymorphic based on type)
-    #[prost(oneof = "envelope::Payload", tags = "6, 7, 8, 9, 10, 11, 12, 13, 14")]
+    #[prost(oneof = "envelope::Payload", tags = "6, 7, 8, 9, 10, 11, 12, 13, 14, 15")]
     pub payload: ::core::option::Option<envelope::Payload>,
 }
 /// Nested message and enum types in `Envelope`.
@@ -613,6 +613,8 @@ pub mod envelope {
         Presence(super::PresenceUpdate),
         #[prost(message, tag = "14")]
         GroupEvent(super::GroupEventPayload),
+        #[prost(message, tag = "15")]
+        Reaction(super::ReactionPayload),
     }
 }
 /// ServerMetadata contains server-side information added when processing events
@@ -701,6 +703,53 @@ pub struct DeletePayload {
     /// Delete timestamp (unix milliseconds)
     #[prost(int64, tag = "3")]
     pub deleted_at: i64,
+}
+/// ReactionPayload for adding/removing emoji reactions
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReactionPayload {
+    /// Message ID being reacted to
+    #[prost(string, tag = "1")]
+    pub message_id: ::prost::alloc::string::String,
+    /// Emoji character (e.g., "thumbs_up", "heart")
+    #[prost(string, tag = "2")]
+    pub emoji: ::prost::alloc::string::String,
+    /// Action type
+    #[prost(enumeration = "ReactionAction", tag = "3")]
+    pub action: i32,
+}
+/// Action type for reactions
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ReactionAction {
+    Unspecified = 0,
+    ReactionAdd = 1,
+    ReactionRemove = 2,
+}
+impl ReactionAction {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "REACTION_ACTION_UNSPECIFIED",
+            Self::ReactionAdd => "REACTION_ADD",
+            Self::ReactionRemove => "REACTION_REMOVE",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "REACTION_ACTION_UNSPECIFIED" => Some(Self::Unspecified),
+            "REACTION_ADD" => Some(Self::ReactionAdd),
+            "REACTION_REMOVE" => Some(Self::ReactionRemove),
+            _ => None,
+        }
+    }
 }
 // Stub for Phase 4: Media transfer functionality
 // This will be implemented in Phase 4 with media uploads,

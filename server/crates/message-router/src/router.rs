@@ -5,8 +5,8 @@ use anyhow::Result;
 use futures::StreamExt;
 use messenger_common::{
     crypto,
-    gen::{Envelope, EventType},
-    AppConfig, ConversationId, UserId,
+    gen::{envelope, Envelope, EventType, ReactionAction},
+    AppConfig, ConversationId, MessageId, UserId,
 };
 use prost::Message as _;
 use rdkafka::{
@@ -129,6 +129,18 @@ impl MessageRouter {
             EventType::ReadReceipt => {
                 debug!("Processing READ_RECEIPT");
                 self.handle_read_receipt(envelope, payload).await
+            }
+            EventType::Edit => {
+                debug!("Processing EDIT");
+                self.handle_edit(envelope).await
+            }
+            EventType::Delete => {
+                debug!("Processing DELETE");
+                self.handle_delete(envelope).await
+            }
+            EventType::Reaction => {
+                debug!("Processing REACTION");
+                self.handle_reaction(envelope).await
             }
             EventType::SyncRequest => {
                 // TODO: Implement delta sync — query messages_by_conversation WHERE sequence_num > last_sequence,
@@ -265,6 +277,275 @@ impl MessageRouter {
         info!(
             "Routed READ_RECEIPT from {} in conversation {}",
             reader_id, conversation_id
+        );
+        Ok(())
+    }
+
+    /// 48-hour edit/delete window in milliseconds
+    const EDIT_DELETE_WINDOW_MS: i64 = 48 * 60 * 60 * 1000;
+
+    async fn handle_edit(&self, envelope: Envelope) -> Result<()> {
+        let conversation_id: ConversationId = envelope.conversation_id.parse()?;
+        let sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Extract EditPayload from oneof
+        let edit_payload = match &envelope.payload {
+            Some(envelope::Payload::Edit(ep)) => ep,
+            _ => {
+                warn!("EDIT envelope missing EditPayload");
+                return Err(anyhow::anyhow!("Missing EditPayload"));
+            }
+        };
+
+        // Resolve message_id -> sequence_num
+        let message_id: MessageId = edit_payload.message_id.parse()?;
+        let sequence_num = self
+            .persistence
+            .get_sequence_by_message_id(&conversation_id, &message_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Message not found: {}", message_id))?;
+
+        // Validate: sender == original message sender
+        let original_sender = self
+            .persistence
+            .get_message_sender(&conversation_id, sequence_num)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Could not find sender for message"))?;
+        if original_sender != sender_id {
+            warn!(
+                "EDIT rejected: sender {} is not the original sender {}",
+                sender_id, original_sender
+            );
+            return Err(anyhow::anyhow!(
+                "Only the original sender can edit a message"
+            ));
+        }
+
+        // Validate: within 48-hour window
+        let original_timestamp = self
+            .persistence
+            .get_message_timestamp(&conversation_id, sequence_num)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Could not find timestamp for message"))?;
+        let now_ms = edit_payload.edited_at;
+        if now_ms - original_timestamp > Self::EDIT_DELETE_WINDOW_MS {
+            warn!("EDIT rejected: message is older than 48 hours");
+            return Err(anyhow::anyhow!("Cannot edit messages older than 48 hours"));
+        }
+
+        // Encrypt new content
+        let new_content = edit_payload
+            .new_content
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("EditPayload missing new_content"))?;
+        let plaintext = prost::Message::encode_to_vec(new_content);
+        let encrypted_content = crypto::encrypt(&plaintext, self.persistence.encryption_key())?;
+
+        // Update in ScyllaDB
+        self.persistence
+            .update_message_content(&conversation_id, sequence_num, encrypted_content)
+            .await?;
+
+        // Broadcast to all conversation members except sender
+        let envelope_data = prost::Message::encode_to_vec(&envelope);
+        let members = self
+            .persistence
+            .get_conversation_members(&conversation_id)
+            .await?;
+        let mut redis = self.redis.lock().await;
+        for member_id in members {
+            if member_id != sender_id {
+                self.routing
+                    .route_to_recipient(&mut redis, &member_id, &conversation_id, &envelope_data)
+                    .await?;
+            }
+        }
+
+        info!(
+            "Processed EDIT from {} for message {} in conversation {}",
+            sender_id, message_id, conversation_id
+        );
+        Ok(())
+    }
+
+    async fn handle_delete(&self, envelope: Envelope) -> Result<()> {
+        let conversation_id: ConversationId = envelope.conversation_id.parse()?;
+        let sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Extract DeletePayload from oneof
+        let delete_payload = match &envelope.payload {
+            Some(envelope::Payload::Delete(dp)) => dp,
+            _ => {
+                warn!("DELETE envelope missing DeletePayload");
+                return Err(anyhow::anyhow!("Missing DeletePayload"));
+            }
+        };
+
+        // Resolve message_id -> sequence_num
+        let message_id: MessageId = delete_payload.message_id.parse()?;
+        let sequence_num = self
+            .persistence
+            .get_sequence_by_message_id(&conversation_id, &message_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Message not found: {}", message_id))?;
+
+        if delete_payload.delete_for_everyone {
+            // Validate: sender == original message sender
+            let original_sender = self
+                .persistence
+                .get_message_sender(&conversation_id, sequence_num)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("Could not find sender for message"))?;
+            if original_sender != sender_id {
+                warn!(
+                    "DELETE rejected: sender {} is not the original sender {}",
+                    sender_id, original_sender
+                );
+                return Err(anyhow::anyhow!(
+                    "Only the original sender can delete a message for everyone"
+                ));
+            }
+
+            // Validate: within 48-hour window
+            let original_timestamp = self
+                .persistence
+                .get_message_timestamp(&conversation_id, sequence_num)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("Could not find timestamp for message"))?;
+            let now_ms = delete_payload.deleted_at;
+            if now_ms - original_timestamp > Self::EDIT_DELETE_WINDOW_MS {
+                warn!("DELETE rejected: message is older than 48 hours");
+                return Err(anyhow::anyhow!(
+                    "Cannot delete messages older than 48 hours for everyone"
+                ));
+            }
+
+            // Soft delete in ScyllaDB
+            self.persistence
+                .soft_delete_message(&conversation_id, sequence_num)
+                .await?;
+
+            // Broadcast to all conversation members except sender
+            let envelope_data = prost::Message::encode_to_vec(&envelope);
+            let members = self
+                .persistence
+                .get_conversation_members(&conversation_id)
+                .await?;
+            let mut redis = self.redis.lock().await;
+            for member_id in members {
+                if member_id != sender_id {
+                    self.routing
+                        .route_to_recipient(
+                            &mut redis,
+                            &member_id,
+                            &conversation_id,
+                            &envelope_data,
+                        )
+                        .await?;
+                }
+            }
+
+            info!(
+                "Processed DELETE_FOR_ALL from {} for message {} in conversation {}",
+                sender_id, message_id, conversation_id
+            );
+        } else {
+            // Delete for me only
+            self.persistence
+                .delete_message_for_user(&conversation_id, sequence_num, &sender_id)
+                .await?;
+
+            info!(
+                "Processed DELETE_FOR_ME from {} for message {} in conversation {}",
+                sender_id, message_id, conversation_id
+            );
+        }
+
+        Ok(())
+    }
+
+    async fn handle_reaction(&self, envelope: Envelope) -> Result<()> {
+        let conversation_id: ConversationId = envelope.conversation_id.parse()?;
+        let sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Extract ReactionPayload from oneof
+        let reaction_payload = match &envelope.payload {
+            Some(envelope::Payload::Reaction(rp)) => rp,
+            _ => {
+                warn!("REACTION envelope missing ReactionPayload");
+                return Err(anyhow::anyhow!("Missing ReactionPayload"));
+            }
+        };
+
+        // Resolve message_id -> sequence_num
+        let message_id: MessageId = reaction_payload.message_id.parse()?;
+        let sequence_num = self
+            .persistence
+            .get_sequence_by_message_id(&conversation_id, &message_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Message not found: {}", message_id))?;
+
+        // Validate: sender is conversation member
+        if !self
+            .persistence
+            .validate_membership(&conversation_id, &sender_id)
+            .await?
+        {
+            warn!(
+                "REACTION rejected: user {} is not a member of conversation {}",
+                sender_id, conversation_id
+            );
+            return Err(anyhow::anyhow!(
+                "Sender is not a member of the conversation"
+            ));
+        }
+
+        // Apply reaction
+        match ReactionAction::try_from(reaction_payload.action) {
+            Ok(ReactionAction::ReactionAdd) => {
+                self.persistence
+                    .add_reaction(
+                        &conversation_id,
+                        sequence_num,
+                        &reaction_payload.emoji,
+                        &sender_id,
+                    )
+                    .await?;
+            }
+            Ok(ReactionAction::ReactionRemove) => {
+                self.persistence
+                    .remove_reaction(
+                        &conversation_id,
+                        sequence_num,
+                        &reaction_payload.emoji,
+                        &sender_id,
+                    )
+                    .await?;
+            }
+            _ => {
+                warn!("REACTION has unspecified action");
+                return Err(anyhow::anyhow!("Unspecified reaction action"));
+            }
+        }
+
+        // Broadcast to all conversation members except sender
+        let envelope_data = prost::Message::encode_to_vec(&envelope);
+        let members = self
+            .persistence
+            .get_conversation_members(&conversation_id)
+            .await?;
+        let mut redis = self.redis.lock().await;
+        for member_id in members {
+            if member_id != sender_id {
+                self.routing
+                    .route_to_recipient(&mut redis, &member_id, &conversation_id, &envelope_data)
+                    .await?;
+            }
+        }
+
+        info!(
+            "Processed REACTION from {} on message {} in conversation {}",
+            sender_id, message_id, conversation_id
         );
         Ok(())
     }

@@ -1530,6 +1530,9 @@ dependencies = [
  "messenger-common",
  "messenger-group-service",
  "messenger-presence-service",
+ "messenger-search-service",
+ "prost",
+ "rdkafka",
  "redis",
  "scylla",
  "serde",
@@ -1707,6 +1710,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "messenger-common",
+ "prost",
+ "scylla",
  "serde",
  "thiserror 2.0.18",
  "tokio",

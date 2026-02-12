@@ -37,6 +37,7 @@ message Envelope {
     TypingIndicator typing = 12;
     PresenceUpdate presence = 13;
     GroupEventPayload group_event = 14;
+    ReactionPayload reaction = 15;
   }
 
   // Server-assigned metadata (populated by server)
@@ -110,4 +111,23 @@ message DeletePayload {
 
   // Delete timestamp (unix milliseconds)
   int64 deleted_at = 3;
+}
+
+// ReactionPayload for adding/removing emoji reactions
+message ReactionPayload {
+  // Message ID being reacted to
+  string message_id = 1;
+
+  // Emoji character (e.g., "thumbs_up", "heart")
+  string emoji = 2;
+
+  // Action type
+  ReactionAction action = 3;
+}
+
+// Action type for reactions
+enum ReactionAction {
+  REACTION_ACTION_UNSPECIFIED = 0;
+  REACTION_ADD = 1;
+  REACTION_REMOVE = 2;
 }

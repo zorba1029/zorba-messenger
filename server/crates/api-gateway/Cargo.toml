@@ -28,5 +28,8 @@ redis = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 messenger-group-service = { path = "../group-service" }
+messenger-search-service = { path = "../search-service" }
 scylla = { workspace = true }
 chrono = { workspace = true }
+rdkafka = { workspace = true }
+prost = { workspace = true }

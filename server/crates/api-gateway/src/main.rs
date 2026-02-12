@@ -1,6 +1,7 @@
 //! API Gateway - HTTP REST entry point
 
 use axum::{http::Method, middleware as axum_middleware, Router};
+use rdkafka::producer::FutureProducer;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -71,10 +72,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         redis,
     ));
 
+    // Initialize search service
+    let encryption_key =
+        messenger_common::crypto::parse_key_from_base64(&config.encryption.aes_key_base64)
+            .map_err(|e| anyhow::anyhow!("failed to parse encryption key: {}", e))?;
+    let search_service = Arc::new(messenger_search_service::SearchService::new(
+        scylla.clone(),
+        encryption_key,
+    ));
+    tracing::info!("Initialized search service");
+
+    // Initialize Kafka producer for message actions
+    let kafka_producer: FutureProducer = rdkafka::ClientConfig::new()
+        .set("bootstrap.servers", config.kafka.brokers.join(","))
+        .set("message.timeout.ms", "5000")
+        .create()
+        .map_err(|e| anyhow::anyhow!("failed to create kafka producer: {}", e))?;
+    let kafka_producer = Arc::new(kafka_producer);
+    tracing::info!("Initialized Kafka producer");
+
     // Create app state
     let app_state = AppState {
         auth_service: auth_service.clone(),
         group_service,
+        search_service,
+        kafka_producer,
         pg_pool: pg_pool.clone(),
         scylla,
         config: config.clone(),
@@ -85,6 +107,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(routes::users::user_routes())
         .merge(routes::conversations::conversation_routes())
         .merge(routes::groups::group_routes())
+        .merge(routes::messages::message_action_routes())
+        .merge(routes::search::search_routes())
         .layer(axum_middleware::from_fn_with_state(
             app_state.clone(),
             middleware::auth::auth_middleware,
