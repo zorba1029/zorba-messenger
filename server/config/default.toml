@@ -9,7 +9,7 @@ max_connections = 10000
 [database]
 scylla_hosts = ["127.0.0.1:9042"]
 scylla_keyspace = "messenger"
-pg_url = "postgres://messenger:messenger@localhost:5432/messenger"
+pg_url = "postgres://messenger:devpassword@localhost:5432/messenger"
 pg_pool_size = 10
 
 [redis]
