@@ -271,6 +271,139 @@ impl PresenceStatus {
         }
     }
 }
+/// GroupInfo represents a group chat
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GroupInfo {
+    /// Group ID (UUIDv7)
+    #[prost(string, tag = "1")]
+    pub group_id: ::prost::alloc::string::String,
+    /// Group name
+    #[prost(string, tag = "2")]
+    pub name: ::prost::alloc::string::String,
+    /// Group avatar URL
+    #[prost(string, tag = "3")]
+    pub avatar_url: ::prost::alloc::string::String,
+    /// Group description
+    #[prost(string, tag = "4")]
+    pub description: ::prost::alloc::string::String,
+    /// Creator user ID (UUIDv7)
+    #[prost(string, tag = "5")]
+    pub creator_id: ::prost::alloc::string::String,
+    /// Creation timestamp (unix milliseconds)
+    #[prost(int64, tag = "6")]
+    pub created_at: i64,
+}
+/// GroupEventPayload carries group lifecycle events
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GroupEventPayload {
+    /// Group ID (UUIDv7)
+    #[prost(string, tag = "1")]
+    pub group_id: ::prost::alloc::string::String,
+    /// Type of group event
+    #[prost(enumeration = "GroupEventType", tag = "2")]
+    pub event_type: i32,
+    /// User who performed the action (UUIDv7)
+    #[prost(string, tag = "3")]
+    pub actor_id: ::prost::alloc::string::String,
+    /// Affected user for add/remove/role change (UUIDv7)
+    #[prost(string, tag = "4")]
+    pub target_user_id: ::prost::alloc::string::String,
+    /// New role for role change events
+    #[prost(enumeration = "MemberRole", tag = "5")]
+    pub new_role: i32,
+    /// Group info for create/update events
+    #[prost(message, optional, tag = "6")]
+    pub group_info: ::core::option::Option<GroupInfo>,
+}
+/// MemberRole defines group member permissions
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum MemberRole {
+    Unspecified = 0,
+    /// Regular member
+    Member = 1,
+    /// Can manage members
+    Admin = 2,
+    /// Full control
+    Owner = 3,
+}
+impl MemberRole {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "MEMBER_ROLE_UNSPECIFIED",
+            Self::Member => "MEMBER",
+            Self::Admin => "ADMIN",
+            Self::Owner => "OWNER",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "MEMBER_ROLE_UNSPECIFIED" => Some(Self::Unspecified),
+            "MEMBER" => Some(Self::Member),
+            "ADMIN" => Some(Self::Admin),
+            "OWNER" => Some(Self::Owner),
+            _ => None,
+        }
+    }
+}
+/// GroupEventType defines all group lifecycle events
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GroupEventType {
+    Unspecified = 0,
+    GroupCreated = 1,
+    GroupUpdated = 2,
+    GroupDeleted = 3,
+    MemberAdded = 4,
+    MemberRemoved = 5,
+    MemberLeft = 6,
+    RoleChanged = 7,
+}
+impl GroupEventType {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GROUP_EVENT_TYPE_UNSPECIFIED",
+            Self::GroupCreated => "GROUP_CREATED",
+            Self::GroupUpdated => "GROUP_UPDATED",
+            Self::GroupDeleted => "GROUP_DELETED",
+            Self::MemberAdded => "MEMBER_ADDED",
+            Self::MemberRemoved => "MEMBER_REMOVED",
+            Self::MemberLeft => "MEMBER_LEFT",
+            Self::RoleChanged => "ROLE_CHANGED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GROUP_EVENT_TYPE_UNSPECIFIED" => Some(Self::Unspecified),
+            "GROUP_CREATED" => Some(Self::GroupCreated),
+            "GROUP_UPDATED" => Some(Self::GroupUpdated),
+            "GROUP_DELETED" => Some(Self::GroupDeleted),
+            "MEMBER_ADDED" => Some(Self::MemberAdded),
+            "MEMBER_REMOVED" => Some(Self::MemberRemoved),
+            "MEMBER_LEFT" => Some(Self::MemberLeft),
+            "ROLE_CHANGED" => Some(Self::RoleChanged),
+            _ => None,
+        }
+    }
+}
 /// MessageContent represents the actual message payload
 #[derive(serde::Serialize)]
 #[derive(serde::Deserialize)]
@@ -452,7 +585,7 @@ pub struct Envelope {
     #[prost(message, optional, tag = "20")]
     pub server_meta: ::core::option::Option<ServerMetadata>,
     /// The actual payload (polymorphic based on type)
-    #[prost(oneof = "envelope::Payload", tags = "6, 7, 8, 9, 10, 11, 12, 13")]
+    #[prost(oneof = "envelope::Payload", tags = "6, 7, 8, 9, 10, 11, 12, 13, 14")]
     pub payload: ::core::option::Option<envelope::Payload>,
 }
 /// Nested message and enum types in `Envelope`.
@@ -478,6 +611,8 @@ pub mod envelope {
         Typing(super::TypingIndicator),
         #[prost(message, tag = "13")]
         Presence(super::PresenceUpdate),
+        #[prost(message, tag = "14")]
+        GroupEvent(super::GroupEventPayload),
     }
 }
 /// ServerMetadata contains server-side information added when processing events
@@ -566,72 +701,6 @@ pub struct DeletePayload {
     /// Delete timestamp (unix milliseconds)
     #[prost(int64, tag = "3")]
     pub deleted_at: i64,
-}
-// Stub for Phase 2: Group chat functionality
-// This will be implemented in Phase 2 with group creation,
-// member management, admin roles, and group events.
-
-/// GroupInfo represents a group chat (Phase 2)
-#[derive(serde::Serialize)]
-#[derive(serde::Deserialize)]
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct GroupInfo {
-    /// Group ID (UUIDv7)
-    #[prost(string, tag = "1")]
-    pub group_id: ::prost::alloc::string::String,
-    /// Group name
-    #[prost(string, tag = "2")]
-    pub name: ::prost::alloc::string::String,
-    /// Group avatar URL
-    #[prost(string, tag = "3")]
-    pub avatar_url: ::prost::alloc::string::String,
-    /// Group description
-    #[prost(string, tag = "4")]
-    pub description: ::prost::alloc::string::String,
-    /// Creator user ID (UUIDv7)
-    #[prost(string, tag = "5")]
-    pub creator_id: ::prost::alloc::string::String,
-    /// Creation timestamp (unix milliseconds)
-    #[prost(int64, tag = "6")]
-    pub created_at: i64,
-}
-/// MemberRole defines group member permissions (Phase 2)
-#[derive(serde::Serialize)]
-#[derive(serde::Deserialize)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum MemberRole {
-    Unspecified = 0,
-    /// Regular member
-    Member = 1,
-    /// Can manage members
-    Admin = 2,
-    /// Full control
-    Owner = 3,
-}
-impl MemberRole {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "MEMBER_ROLE_UNSPECIFIED",
-            Self::Member => "MEMBER",
-            Self::Admin => "ADMIN",
-            Self::Owner => "OWNER",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "MEMBER_ROLE_UNSPECIFIED" => Some(Self::Unspecified),
-            "MEMBER" => Some(Self::Member),
-            "ADMIN" => Some(Self::Admin),
-            "OWNER" => Some(Self::Owner),
-            _ => None,
-        }
-    }
 }
 // Stub for Phase 4: Media transfer functionality
 // This will be implemented in Phase 4 with media uploads,

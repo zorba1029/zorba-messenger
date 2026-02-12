@@ -27,3 +27,6 @@ sqlx = { workspace = true }
 redis = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
+messenger-group-service = { path = "../group-service" }
+scylla = { workspace = true }
+chrono = { workspace = true }

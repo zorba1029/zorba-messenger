@@ -67,6 +67,13 @@ pub fn conversation_seq(conversation_id: &ConversationId) -> String {
     format!("conversation:{}:seq", conversation_id)
 }
 
+/// Rate limiter for group creation (max 10 per day per user).
+/// Type: STRING (count, incremented via INCR)
+/// TTL: 24 hours
+pub fn group_create_rate(user_id: &UserId) -> String {
+    format!("group_create_rate:{}", user_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +151,15 @@ mod tests {
         assert_eq!(
             conversation_seq(&conv_id),
             "conversation:00000000-0000-0000-0000-000000000000:seq"
+        );
+    }
+
+    #[test]
+    fn test_group_create_rate_key() {
+        let user_id = UserId(Uuid::nil());
+        assert_eq!(
+            group_create_rate(&user_id),
+            "group_create_rate:00000000-0000-0000-0000-000000000000"
         );
     }
 }

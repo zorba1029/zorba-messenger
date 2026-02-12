@@ -2,11 +2,7 @@ syntax = "proto3";
 
 package messenger.v1;
 
-// Stub for Phase 2: Group chat functionality
-// This will be implemented in Phase 2 with group creation,
-// member management, admin roles, and group events.
-
-// GroupInfo represents a group chat (Phase 2)
+// GroupInfo represents a group chat
 message GroupInfo {
   // Group ID (UUIDv7)
   string group_id = 1;
@@ -27,10 +23,43 @@ message GroupInfo {
   int64 created_at = 6;
 }
 
-// MemberRole defines group member permissions (Phase 2)
+// MemberRole defines group member permissions
 enum MemberRole {
   MEMBER_ROLE_UNSPECIFIED = 0;
   MEMBER = 1;     // Regular member
   ADMIN = 2;      // Can manage members
   OWNER = 3;      // Full control
+}
+
+// GroupEventPayload carries group lifecycle events
+message GroupEventPayload {
+  // Group ID (UUIDv7)
+  string group_id = 1;
+
+  // Type of group event
+  GroupEventType event_type = 2;
+
+  // User who performed the action (UUIDv7)
+  string actor_id = 3;
+
+  // Affected user for add/remove/role change (UUIDv7)
+  string target_user_id = 4;
+
+  // New role for role change events
+  MemberRole new_role = 5;
+
+  // Group info for create/update events
+  GroupInfo group_info = 6;
+}
+
+// GroupEventType defines all group lifecycle events
+enum GroupEventType {
+  GROUP_EVENT_TYPE_UNSPECIFIED = 0;
+  GROUP_CREATED = 1;
+  GROUP_UPDATED = 2;
+  GROUP_DELETED = 3;
+  MEMBER_ADDED = 4;
+  MEMBER_REMOVED = 5;
+  MEMBER_LEFT = 6;
+  ROLE_CHANGED = 7;
 }

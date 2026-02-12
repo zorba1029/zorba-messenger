@@ -38,7 +38,7 @@ async fn get_profile(
     let row =
         sqlx::query("SELECT id, display_name, avatar_url, status_message FROM users WHERE id = $1")
             .bind(user_id.0)
-            .fetch_optional(&state.auth_service.pg_pool)
+            .fetch_optional(&state.pg_pool)
             .await
             .map_err(|e| AppError::Database(format!("failed to query user: {}", e)))?
             .ok_or_else(|| AppError::NotFound("user not found".to_string()))?;
@@ -74,7 +74,7 @@ async fn update_profile(
     .bind(&req.display_name)
     .bind(&req.avatar_url)
     .bind(&req.status_message)
-    .fetch_optional(&state.auth_service.pg_pool)
+    .fetch_optional(&state.pg_pool)
     .await
     .map_err(|e| AppError::Database(format!("failed to update user: {}", e)))?
     .ok_or_else(|| AppError::NotFound("user not found".to_string()))?;

@@ -3,6 +3,7 @@ syntax = "proto3";
 package messenger.v1;
 
 import "messenger/v1/common.proto";
+import "messenger/v1/group.proto";
 import "messenger/v1/message.proto";
 import "messenger/v1/presence.proto";
 
@@ -35,6 +36,7 @@ message Envelope {
     DeletePayload delete = 11;
     TypingIndicator typing = 12;
     PresenceUpdate presence = 13;
+    GroupEventPayload group_event = 14;
   }
 
   // Server-assigned metadata (populated by server)

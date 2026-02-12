@@ -11,7 +11,7 @@ pub mod time;
 // Re-export commonly used types
 pub use config::{load_config, AppConfig};
 pub use error::{AppError, ErrorResponse};
-pub use id::{ConversationId, EventId, MessageId, UserId};
+pub use id::{ConversationId, EventId, GroupId, MessageId, UserId};
 pub use proto::*;
 pub use time::*;
 

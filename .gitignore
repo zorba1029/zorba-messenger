@@ -25,6 +25,7 @@ scylla-data/
 pg-data/
 kafka-data/
 minio-data/
+.data/
 
 # Generated protobuf (committed selectively)
 # server/crates/common/src/proto/ is committed

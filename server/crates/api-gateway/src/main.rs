@@ -46,16 +46,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let redis = redis_client.get_connection_manager().await?;
     tracing::info!("Connected to Redis");
 
+    // Connect to ScyllaDB
+    let scylla_session = scylla::SessionBuilder::new()
+        .known_nodes(&config.database.scylla_hosts)
+        .build()
+        .await?;
+    scylla_session
+        .use_keyspace(&config.database.scylla_keyspace, false)
+        .await?;
+    let scylla = Arc::new(scylla_session);
+    tracing::info!("Connected to ScyllaDB");
+
     // Initialize auth service
     let auth_service = Arc::new(messenger_auth_service::AuthService::new(
         pg_pool.clone(),
-        redis,
+        redis.clone(),
         config.clone(),
+    ));
+
+    // Initialize group service
+    let group_service = Arc::new(messenger_group_service::GroupService::new(
+        pg_pool.clone(),
+        scylla.clone(),
+        redis,
     ));
 
     // Create app state
     let app_state = AppState {
         auth_service: auth_service.clone(),
+        group_service,
+        pg_pool: pg_pool.clone(),
+        scylla,
         config: config.clone(),
     };
 
@@ -63,6 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let protected_routes = Router::new()
         .merge(routes::users::user_routes())
         .merge(routes::conversations::conversation_routes())
+        .merge(routes::groups::group_routes())
         .layer(axum_middleware::from_fn_with_state(
             app_state.clone(),
             middleware::auth::auth_middleware,

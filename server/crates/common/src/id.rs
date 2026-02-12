@@ -84,6 +84,7 @@ uuid_newtype!(MessageId);
 uuid_newtype!(UserId);
 uuid_newtype!(ConversationId);
 uuid_newtype!(EventId);
+uuid_newtype!(GroupId);
 
 #[cfg(test)]
 mod tests {
