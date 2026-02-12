@@ -142,6 +142,10 @@ impl MessageRouter {
                 debug!("Processing REACTION");
                 self.handle_reaction(envelope).await
             }
+            EventType::CallSignal => {
+                debug!("Processing CALL_SIGNAL");
+                self.handle_call_signal(envelope, payload).await
+            }
             EventType::SyncRequest => {
                 // TODO: Implement delta sync — query messages_by_conversation WHERE sequence_num > last_sequence,
                 // batch into SYNC_RESPONSE messages (max 100 per batch), deliver to requesting client.
@@ -546,6 +550,39 @@ impl MessageRouter {
         info!(
             "Processed REACTION from {} on message {} in conversation {}",
             sender_id, message_id, conversation_id
+        );
+        Ok(())
+    }
+
+    async fn handle_call_signal(&self, envelope: Envelope, envelope_data: &[u8]) -> Result<()> {
+        let sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Extract target user from CallSignalPayload
+        let target_user_id = match &envelope.payload {
+            Some(envelope::Payload::CallSignal(ref signal)) => {
+                let target: UserId = signal.target_user_id.parse()?;
+                target
+            }
+            _ => {
+                warn!("CALL_SIGNAL missing payload");
+                return Err(anyhow::anyhow!("Missing call signal payload"));
+            }
+        };
+
+        // Route directly to target user (calls are ephemeral, no persistence)
+        let mut redis = self.redis.lock().await;
+        self.routing
+            .route_to_recipient(
+                &mut redis,
+                &target_user_id,
+                &ConversationId::new(),
+                envelope_data,
+            )
+            .await?;
+
+        info!(
+            "Relayed CALL_SIGNAL from {} to {}",
+            sender_id, target_user_id
         );
         Ok(())
     }

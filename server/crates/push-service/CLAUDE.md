@@ -1,9 +1,16 @@
 # server/crates/push-service/ — Push Notifications (FCM/APNs)
 
-## Current Status: 0% — Empty Stub Crate
-- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
-- Planned for **Phase 4** (media transfer + push notifications)
-- Will be a binary crate consuming from Kafka topic `notifications.pending`
+## Current Status: 90% — Dev Mode Complete
+- Device registration, listing, and unregistration via PostgreSQL
+- Dev-mode push logging (logs push payload instead of sending to FCM/APNs)
+- Library crate — used as a dependency by api-gateway for device management routes
+- 3 passing tests
+- TODO: Production FCM/APNs integration, Kafka consumer for notifications.pending
+
+### What Exists
+- `models.rs`: PushNotification, DeviceInfo (platform, push_token, device_name), DeviceResponse — 3 tests
+- `db.rs`: Device CRUD operations (register_device, list_devices, unregister_device) via PostgreSQL
+- `service.rs`: PushService with dev-mode push logging (tracing::info instead of real push), device management methods
 
 ## Purpose
 Send push notifications to offline users when they receive messages. Consumes from Kafka, sends via FCM (Android) and APNs (iOS).

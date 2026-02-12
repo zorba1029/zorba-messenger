@@ -1,6 +1,6 @@
 # server/crates/message-router/ — Message Routing & Persistence
 
-## Current Status: 95% — Phase 3 Complete
+## Current Status: 97% — Phase 4 Complete
 - Kafka consumer reads from `messages.inbound`, persists to ScyllaDB — works
 - Recipient resolution queries `conversation_members` table and routes to each member
 - **SEND**: validates conversation + membership, assigns sequence, encrypts, persists, routes
@@ -9,12 +9,13 @@
 - **EDIT**: validates sender ownership + 48h window, re-encrypts, updates edit_version, broadcasts
 - **DELETE**: delete-for-everyone (soft delete, broadcast) or delete-for-me (add to deleted_for set)
 - **REACTION**: add/remove emoji reactions via read-modify-write on MAP<TEXT, FROZEN<SET<UUID>>>, broadcasts
+- **CALL_SIGNAL**: relays call signaling events (offer, answer, ICE candidate, hangup) to target user — ephemeral, no persistence
 - **SYNC_REQUEST**: deferred with clear TODO and implementation notes in router.rs
 - Binary crate (has `main.rs`) — Kafka consumer only, no HTTP port
 
 ### What Exists
 - `main.rs`: Kafka consumer loop setup
-- `router.rs`: Message dispatching — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, REACTION, SYNC_REQUEST
+- `router.rs`: Message dispatching — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, REACTION, CALL_SIGNAL, SYNC_REQUEST
 - `persistence.rs`: ScyllaDB writes + queries (persist, get_members, validate, update_last_read_seq, get_sequence_by_message_id, get_message_sender, get_message_timestamp, update_message_content, soft_delete, delete_for_user, add/remove_reaction)
 - `routing.rs`: Kafka produce to `messages.outbound.{server_id}` per recipient
 - `sequence.rs`: Atomic sequence number assignment via Redis INCR

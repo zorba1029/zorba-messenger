@@ -91,11 +91,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let kafka_producer = Arc::new(kafka_producer);
     tracing::info!("Initialized Kafka producer");
 
+    // Initialize storage service for media uploads
+    let storage_service = messenger_media_service::StorageService::new(
+        &config.storage.endpoint,
+        &config.storage.bucket,
+        &config.storage.access_key,
+        &config.storage.secret_key,
+        &config.storage.region,
+    )
+    .map_err(|e| anyhow::anyhow!("failed to initialize storage: {}", e))?;
+
+    // Initialize media service
+    let media_service = Arc::new(messenger_media_service::MediaService::new(
+        pg_pool.clone(),
+        storage_service,
+    ));
+    tracing::info!("Media service initialized");
+
+    // Initialize push service (dev mode)
+    let push_service = Arc::new(messenger_push_service::PushService::new(
+        pg_pool.clone(),
+        true, // dev_mode
+    ));
+    tracing::info!("Push service initialized (dev mode)");
+
     // Create app state
     let app_state = AppState {
         auth_service: auth_service.clone(),
         group_service,
         search_service,
+        media_service,
+        push_service,
         kafka_producer,
         pg_pool: pg_pool.clone(),
         scylla,
@@ -109,6 +135,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(routes::groups::group_routes())
         .merge(routes::messages::message_action_routes())
         .merge(routes::search::search_routes())
+        .merge(routes::media::media_routes())
+        .merge(routes::devices::device_routes())
         .layer(axum_middleware::from_fn_with_state(
             app_state.clone(),
             middleware::auth::auth_middleware,

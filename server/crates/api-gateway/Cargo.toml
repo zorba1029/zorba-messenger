@@ -29,6 +29,8 @@ utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 messenger-group-service = { path = "../group-service" }
 messenger-search-service = { path = "../search-service" }
+messenger-media-service = { path = "../media-service" }
+messenger-push-service = { path = "../push-service" }
 scylla = { workspace = true }
 chrono = { workspace = true }
 rdkafka = { workspace = true }

@@ -585,7 +585,7 @@ pub struct Envelope {
     #[prost(message, optional, tag = "20")]
     pub server_meta: ::core::option::Option<ServerMetadata>,
     /// The actual payload (polymorphic based on type)
-    #[prost(oneof = "envelope::Payload", tags = "6, 7, 8, 9, 10, 11, 12, 13, 14, 15")]
+    #[prost(oneof = "envelope::Payload", tags = "6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16")]
     pub payload: ::core::option::Option<envelope::Payload>,
 }
 /// Nested message and enum types in `Envelope`.
@@ -615,6 +615,8 @@ pub mod envelope {
         GroupEvent(super::GroupEventPayload),
         #[prost(message, tag = "15")]
         Reaction(super::ReactionPayload),
+        #[prost(message, tag = "16")]
+        CallSignal(super::CallSignalPayload),
     }
 }
 /// ServerMetadata contains server-side information added when processing events
@@ -719,6 +721,24 @@ pub struct ReactionPayload {
     #[prost(enumeration = "ReactionAction", tag = "3")]
     pub action: i32,
 }
+/// CallSignalPayload for WebRTC call signaling
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CallSignalPayload {
+    /// Call ID (UUIDv7) — shared between caller and callee
+    #[prost(string, tag = "1")]
+    pub call_id: ::prost::alloc::string::String,
+    /// Signal type
+    #[prost(enumeration = "CallSignalType", tag = "2")]
+    pub signal_type: i32,
+    /// SDP offer/answer or ICE candidate (JSON string)
+    #[prost(string, tag = "3")]
+    pub sdp: ::prost::alloc::string::String,
+    /// Target user ID (for initial offer)
+    #[prost(string, tag = "4")]
+    pub target_user_id: ::prost::alloc::string::String,
+}
 /// Action type for reactions
 #[derive(serde::Serialize)]
 #[derive(serde::Deserialize)]
@@ -747,6 +767,50 @@ impl ReactionAction {
             "REACTION_ACTION_UNSPECIFIED" => Some(Self::Unspecified),
             "REACTION_ADD" => Some(Self::ReactionAdd),
             "REACTION_REMOVE" => Some(Self::ReactionRemove),
+            _ => None,
+        }
+    }
+}
+/// Signal types for WebRTC calls
+#[derive(serde::Serialize)]
+#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum CallSignalType {
+    Unspecified = 0,
+    CallOffer = 1,
+    CallAnswer = 2,
+    IceCandidate = 3,
+    CallHangup = 4,
+    CallReject = 5,
+    CallBusy = 6,
+}
+impl CallSignalType {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "CALL_SIGNAL_TYPE_UNSPECIFIED",
+            Self::CallOffer => "CALL_OFFER",
+            Self::CallAnswer => "CALL_ANSWER",
+            Self::IceCandidate => "ICE_CANDIDATE",
+            Self::CallHangup => "CALL_HANGUP",
+            Self::CallReject => "CALL_REJECT",
+            Self::CallBusy => "CALL_BUSY",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "CALL_SIGNAL_TYPE_UNSPECIFIED" => Some(Self::Unspecified),
+            "CALL_OFFER" => Some(Self::CallOffer),
+            "CALL_ANSWER" => Some(Self::CallAnswer),
+            "ICE_CANDIDATE" => Some(Self::IceCandidate),
+            "CALL_HANGUP" => Some(Self::CallHangup),
+            "CALL_REJECT" => Some(Self::CallReject),
+            "CALL_BUSY" => Some(Self::CallBusy),
             _ => None,
         }
     }
