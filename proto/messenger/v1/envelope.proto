@@ -38,6 +38,7 @@ message Envelope {
     PresenceUpdate presence = 13;
     GroupEventPayload group_event = 14;
     ReactionPayload reaction = 15;
+    CallSignalPayload call_signal = 16;
   }
 
   // Server-assigned metadata (populated by server)
@@ -130,4 +131,30 @@ enum ReactionAction {
   REACTION_ACTION_UNSPECIFIED = 0;
   REACTION_ADD = 1;
   REACTION_REMOVE = 2;
+}
+
+// CallSignalPayload for WebRTC call signaling
+message CallSignalPayload {
+  // Call ID (UUIDv7) — shared between caller and callee
+  string call_id = 1;
+
+  // Signal type
+  CallSignalType signal_type = 2;
+
+  // SDP offer/answer or ICE candidate (JSON string)
+  string sdp = 3;
+
+  // Target user ID (for initial offer)
+  string target_user_id = 4;
+}
+
+// Signal types for WebRTC calls
+enum CallSignalType {
+  CALL_SIGNAL_TYPE_UNSPECIFIED = 0;
+  CALL_OFFER = 1;
+  CALL_ANSWER = 2;
+  ICE_CANDIDATE = 3;
+  CALL_HANGUP = 4;
+  CALL_REJECT = 5;
+  CALL_BUSY = 6;
 }
