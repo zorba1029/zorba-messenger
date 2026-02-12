@@ -19,7 +19,7 @@ Production-scale messaging system on par with KakaoTalk/Telegram/WhatsApp. Desig
 
 ## Architecture Decisions
 - **NO E2EE** for general chat — server-side AES-256 + TLS (Telegram/KakaoTalk model)
-- Secret chat (1:1 E2EE) deferred to Phase 6
+- Secret chat (1:1 E2EE) deferred to Phase 9
 - **UUIDv7** for ALL IDs (message_id, conversation_id, user_id, event_id) — time-sortable, RFC 9562
 - **Protobuf** for all wire messages (not JSON)
 - **Sequence numbers** per conversation, server-assigned, for message ordering
