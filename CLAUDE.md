@@ -99,7 +99,7 @@ PENDING → SENT (✓) → DELIVERED (✓✓) → READ (blue check)
 ```protobuf
 message Envelope {
   string event_id = 1;         // UUIDv7
-  EventType type = 2;          // SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, TYPING, SYNC_REQUEST, SYNC_RESPONSE
+  EventType type = 2;          // SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, TYPING, SYNC_REQUEST, SYNC_RESPONSE, CALL_SIGNAL
   string conversation_id = 3;  // UUIDv7
   string sender_id = 4;        // UUIDv7
   int64 timestamp = 5;         // unix ms
@@ -125,18 +125,23 @@ Group chat + member management. 10 API endpoints, role-based permissions, invite
 ## Phase 3 Status — COMPLETE
 Edit/delete/reactions + server search. All P0 fixes from Phase 2 review applied.
 
-### What Works (Phase 1 + 2 + 3)
-- **Proto**: Envelope with 10 payload types (message, ack, delivery_ack, read_receipt, edit, delete, typing, presence, group_event, reaction)
+## Phase 4 Status — MEDIA + PUSH + CALLS IMPLEMENTED
+Media upload via presigned URLs, push notification device management (dev mode), call signaling relay.
+
+### What Works (Phase 1 + 2 + 3 + 4)
+- **Proto**: Envelope with 11 payload types (message, ack, delivery_ack, read_receipt, edit, delete, typing, presence, group_event, reaction, call_signal) + CallSignalType enum
 - **Common**: UUIDv7 IDs (MessageId, UserId, ConversationId, EventId, GroupId), config, crypto, errors, time, redis_keys — 39 tests
 - **Auth**: OTP + JWT via Ed25519 with HKDF key derivation, timing-safe OTP
 - **Connection server**: JWT auth on WS connect, bounded channels (1000), ping/pong keepalive
-- **Message router**: SEND/ACK/DELIVERY_ACK/READ_RECEIPT + Edit/Delete/Reaction handlers with validation (sender ownership, 48h window), 8 persistence methods
-- **API Gateway**: JWT auth middleware, user profile, group CRUD (10 endpoints), conversation routes (ScyllaDB), message actions (4 endpoints via Kafka), search endpoint
+- **Message router**: SEND/ACK/DELIVERY_ACK/READ_RECEIPT/EDIT/DELETE/REACTION/CALL_SIGNAL handlers with validation, 8 persistence methods. CALL_SIGNAL is ephemeral (no persistence, relay only)
+- **API Gateway**: JWT auth middleware, user profile, group CRUD (10 endpoints), conversation routes (ScyllaDB), message actions (4 endpoints via Kafka), search endpoint, 3 media routes, 3 device routes. AppState includes MediaService, PushService, StorageService
 - **Group service**: Full lifecycle with role-based permissions, invite system, rate limiting, atomic member+count, user existence validation
 - **Search service**: Decrypt-and-scan with membership validation, content preview snippets, cursor pagination
+- **Media service**: S3/MinIO presigned URL upload flow (initiate, upload, complete), PostgreSQL CRUD for media_uploads, file validation (type + size), StorageService with aws-sdk-s3 — 20 tests
+- **Push service**: Device registration/listing/unregistration via PostgreSQL, dev-mode push logging — 3 tests
 - **Presence**: Redis with Pub/Sub fan-out
-- **Infra**: Docker Compose with local .data/ bind mounts, PG migrations through 005
-- **Tests**: 70 passing unit tests, clippy clean, fmt clean
+- **Infra**: Docker Compose with local .data/ bind mounts, PG migrations through 006
+- **Tests**: 93 passing unit tests, clippy clean, fmt clean
 
 ## Phase Completion Criteria
 Before moving to the next phase, ALL of these must pass:
@@ -178,11 +183,14 @@ docker compose -f docker-compose.dev.yml up -d
 - `common` — shared types, config, crypto, errors, proto
 - `auth-service` — used by api-gateway
 - `presence-service` — used by connection-server
-- `group-service`, `media-service`, `push-service`, `search-service` — empty stubs (Phase 2+)
+- `group-service` — used by api-gateway
+- `media-service` — used by api-gateway (presigned URL uploads)
+- `push-service` — used by api-gateway (device management)
+- `search-service` — used by api-gateway
 
 ### Database Migrations
 Schemas are in `server/migrations/` (canonical source of truth):
-- PostgreSQL: `server/migrations/pg/001_create_users.sql` through `004_create_contact_hashes.sql`
+- PostgreSQL: `server/migrations/pg/001_create_users.sql` through `006_create_media.sql`
 - ScyllaDB: `server/migrations/scylla/001_create_keyspace.cql`, `002_create_tables.cql`
 - Legacy copy: `server/crates/message-router/schema/messages.cql` (kept in sync)
 - TODO: Add `sqlx migrate` for PostgreSQL, CQL scripts runner for ScyllaDB

@@ -1,19 +1,21 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
-## Current Status: 90% — Phase 3 Complete
-- `AppState` with AuthService, GroupService, SearchService, Kafka producer, PG pool, ScyllaDB session
+## Current Status: 95% — Phase 4 Complete
+- `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, Kafka producer, PG pool, ScyllaDB session
 - Auth middleware validates JWT tokens and injects `UserId` into request extensions
 - User profile routes: `GET/PUT /api/v1/users/me` with PostgreSQL queries
 - Conversation routes: real ScyllaDB queries (list, create 1:1, message history with pagination)
 - Group routes: 10 endpoints (CRUD, members, roles, invites) via GroupService
 - Message action routes: edit, delete, add/remove reaction — publish to Kafka for async processing
 - Search route: `GET /search` delegates to SearchService
+- Media routes: 3 endpoints (initiate upload, complete upload, download URL) via MediaService
+- Device routes: 3 endpoints (register, list, unregister) via PushService
 - Rate limiting middleware not yet wired (P2)
 - Binary crate (has `main.rs`) — runs on port 8080
 
 ### What Exists
 - `main.rs`: Full Axum server — connects PG + Redis + ScyllaDB + Kafka, creates all services
-- `state.rs`: `AppState` with AuthService, GroupService, SearchService, FutureProducer, PgPool, ScyllaDB Session
+- `state.rs`: `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, FutureProducer, PgPool, ScyllaDB Session
 - `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips auth paths, injects `UserId`
 - `routes/users.rs`: GET/PUT `/users/me` — PostgreSQL queries
 - `routes/conversations.rs`: Real ScyllaDB-backed conversation CRUD + message history
@@ -26,8 +28,7 @@
 
 ### Remaining
 1. Rate limiting middleware
-2. Media upload routes (Phase 4)
-3. OpenAPI annotations on all endpoints
+2. OpenAPI annotations on all endpoints
 
 ## Purpose
 HTTP REST entry point for all non-realtime operations. Handles authentication, routing to internal services, rate limiting, and OpenAPI documentation.
@@ -85,8 +86,15 @@ DELETE /api/v1/conversations/:id/messages/:msg_id/reactions/:emoji → remove re
 # Search (protected)
 GET    /api/v1/search?q=&conversation_id=&before_seq=&limit= → search messages
 
-# Future (Phase 4)
-POST   /api/v1/media/upload                                 → media-service (presigned URL)
+# Media (protected)
+POST   /api/v1/media/upload                                 → initiate upload (presigned URL)
+POST   /api/v1/media/upload/:upload_id/complete              → complete upload
+GET    /api/v1/media/:media_id/download                      → get download URL
+
+# Devices (protected)
+POST   /api/v1/devices                                       → register device
+GET    /api/v1/devices                                       → list devices
+DELETE /api/v1/devices/:device_id                             → unregister device
 ```
 
 ## Middleware Stack (order matters)

@@ -1,9 +1,19 @@
 # server/crates/media-service/ — Media Upload, Processing & Delivery
 
-## Current Status: 0% — Empty Stub Crate
-- Crate exists with `Cargo.toml` and `lib.rs` but no implementation
-- Planned for **Phase 4** (media transfer + WebRTC calls)
-- Library crate — will be used as a dependency by api-gateway
+## Current Status: 100% — Phase 4 Complete
+- Presigned URL upload flow fully implemented (initiate -> upload -> complete)
+- PostgreSQL CRUD for media_uploads table (migration: 006_create_media.sql)
+- File validation (content type + size limits per media type)
+- StorageService with aws-sdk-s3 (works with MinIO in dev, S3 in prod)
+- Library crate — used as a dependency by api-gateway
+- 20 passing tests
+
+### What Exists
+- `models.rs`: MediaUpload, MediaType, UploadStatus, InitiateUploadRequest/Response, CompleteUploadResponse, file validation logic — 10 tests
+- `error.rs`: MediaError with 7 variants (NotFound, InvalidFileType, FileTooLarge, StorageError, DatabaseError, InvalidStatus, Unauthorized) + tests
+- `db.rs`: PostgreSQL CRUD operations (create_upload, get_upload, update_status, list_by_user, delete)
+- `storage.rs`: StorageService wrapping aws-sdk-s3 — presigned PUT/GET URL generation, object existence check, delete — tests
+- `service.rs`: MediaService orchestrating the flow — initiate_upload (validate + DB + presigned URL), complete_upload (verify in storage + update DB), get_download_url (presigned GET), delete_media
 
 ## Purpose
 Handle file uploads (images, videos, audio, documents), generate thumbnails, serve media. Uses MinIO (dev) / S3 (prod) for storage.
