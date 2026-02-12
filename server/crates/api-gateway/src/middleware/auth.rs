@@ -1,11 +1,20 @@
 //! JWT authentication middleware
 
-use axum::{extract::Request, http::header, middleware::Next, response::Response};
-use messenger_common::AppError;
+use crate::state::AppState;
+use axum::{
+    extract::{Request, State},
+    http::header,
+    middleware::Next,
+    response::Response,
+};
+use messenger_common::{AppError, UserId};
 
-/// JWT auth middleware
-#[allow(dead_code)]
-pub async fn auth_middleware(req: Request, next: Next) -> Result<Response, AppError> {
+/// JWT auth middleware — validates Bearer token and injects UserId into request extensions
+pub async fn auth_middleware(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
     // Skip auth for certain paths
     let path = req.uri().path();
     if path.starts_with("/api/v1/auth/")
@@ -30,10 +39,18 @@ pub async fn auth_middleware(req: Request, next: Next) -> Result<Response, AppEr
         ));
     }
 
-    let _token = &auth_header[7..];
+    let token = &auth_header[7..];
 
-    // TODO: Validate JWT token and extract user_id
-    // For now, just pass through
+    // Validate JWT token
+    let claims = messenger_auth_service::jwt::validate_token(token, &state.config.auth.jwt_secret)?;
+
+    // Parse user_id from claims and inject into request extensions
+    let user_id: UserId = claims
+        .sub
+        .parse()
+        .map_err(|_| AppError::Unauthorized("invalid user_id in token".to_string()))?;
+
+    req.extensions_mut().insert(user_id);
 
     Ok(next.run(req).await)
 }

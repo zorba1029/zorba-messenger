@@ -152,13 +152,19 @@ impl MessageRouter {
             .persist_message(&envelope, &conversation_id, sequence_num)
             .await?;
 
-        // Route to recipients
-        // TODO: Get actual recipients from conversation_members table
-        // For now, just demonstrate routing to sender (echo)
-        let mut redis = self.redis.lock().await;
-        self.routing
-            .route_to_recipient(&mut redis, &sender_id, &conversation_id, envelope_data)
+        // Route to all conversation members except sender
+        let members = self
+            .persistence
+            .get_conversation_members(&conversation_id)
             .await?;
+        let mut redis = self.redis.lock().await;
+        for member_id in members {
+            if member_id != sender_id {
+                self.routing
+                    .route_to_recipient(&mut redis, &member_id, &conversation_id, envelope_data)
+                    .await?;
+            }
+        }
 
         info!(
             "Processed SEND message from {} to conversation {} with seq {}",

@@ -80,6 +80,26 @@ impl PersistenceService {
         Ok(())
     }
 
+    /// Get all members of a conversation
+    pub async fn get_conversation_members(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> Result<Vec<UserId>> {
+        let query = "SELECT user_id FROM conversation_members WHERE conversation_id = ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0,))
+            .await?;
+        let mut members = Vec::new();
+        if let Some(rows) = result.rows {
+            for row in rows {
+                let (user_id,): (uuid::Uuid,) = row.into_typed()?;
+                members.push(UserId(user_id));
+            }
+        }
+        Ok(members)
+    }
+
     /// Add message to offline queue for a recipient
     pub async fn enqueue_offline_message(
         &self,

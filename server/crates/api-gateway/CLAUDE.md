@@ -1,23 +1,29 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
-## Current Status: 25% — Stubs Only
-- Auth middleware is **defined** but **never applied** to the router (P0)
-- No `AppState` struct — handlers cannot access DB pools or services (P0)
-- Only 3 of 15+ planned routes exist, and all return stub errors (P0)
-- No rate limiting middleware wired
-- No OpenAPI/Swagger UI
+## Current Status: 70% — Core Wiring Complete
+- `AppState` struct with `Arc<AuthService>` + `AppConfig` — **done**
+- Auth middleware validates JWT tokens and injects `UserId` into request extensions — **done**
+- Auth routes wired via `messenger_auth_service::routes::auth_routes()` — **done**
+- User profile routes: `GET/PUT /api/v1/users/me` with PostgreSQL queries — **done**
+- Conversation routes: stubs returning not-implemented errors (needs ScyllaDB) — **done**
+- Rate limiting middleware not yet wired (P1)
 - Binary crate (has `main.rs`) — runs on port 8080
 
 ### What Exists
-- `main.rs`: Axum server setup with basic CORS + tracing middleware
-- `routes.rs`: 3 auth routes (register, verify, refresh) — forwarding to auth-service
-- `middleware.rs`: JWT auth middleware function (defined but not `.layer()`'d onto router)
+- `main.rs`: Full Axum server — connects PG + Redis, creates AuthService, wires protected + public routes
+- `state.rs`: `AppState` struct shared across handlers
+- `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips auth paths, injects `UserId`
+- `routes/users.rs`: GET/PUT `/users/me` — real PostgreSQL queries
+- `routes/conversations.rs`: Stub routes for `/conversations` and `/conversations/{id}/messages`
+- `routes/auth.rs`: Delegation comment (auth wired from auth-service in main.rs)
+- `health.rs`: `/health` and `/ready` endpoints
+- `openapi.rs`: Swagger UI at `/swagger-ui`
 
-### Must Fix Before Phase 2
-1. Wire auth middleware onto the router (skip for `/auth/*` and `/health`)
-2. Create `AppState` with PostgreSQL pool, Redis connection, service handles
-3. Add remaining Phase 1 routes: `GET /users/me`, `GET/POST /conversations`, `GET /conversations/:id/messages`, `GET /ws` (WebSocket upgrade)
-4. Pass `AppState` to all handlers via `.with_state()`
+### Remaining for Phase 2
+1. Wire ScyllaDB into AppState for conversation/message queries
+2. Add rate limiting middleware
+3. Add WebSocket upgrade route (or rely on connection-server directly)
+4. Add OpenAPI annotations to all endpoints
 
 ## Purpose
 HTTP REST entry point for all non-realtime operations. Handles authentication, routing to internal services, rate limiting, and OpenAPI documentation.

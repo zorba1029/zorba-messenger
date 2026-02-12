@@ -76,7 +76,9 @@ impl KafkaService {
             match message {
                 Ok(borrowed_msg) => {
                     if let Some(payload) = borrowed_msg.payload() {
-                        if let Err(e) = self.handle_outbound_message(payload).await {
+                        let key = borrowed_msg.key().map(|k| k.to_vec());
+                        if let Err(e) = self.handle_outbound_message(payload, key.as_deref()).await
+                        {
                             error!("Error handling outbound message: {}", e);
                         }
                     }
@@ -91,17 +93,32 @@ impl KafkaService {
     }
 
     /// Handle a message from the outbound topic
-    async fn handle_outbound_message(&self, payload: &[u8]) -> Result<()> {
-        // Decode protobuf envelope
+    async fn handle_outbound_message(
+        &self,
+        payload: &[u8],
+        recipient_key: Option<&[u8]>,
+    ) -> Result<()> {
+        // Decode protobuf envelope (for logging/debugging)
         let envelope = Envelope::decode(payload)?;
 
-        // Extract recipient user_id from conversation_id or a dedicated field
-        // For now, we'll use sender_id as a placeholder
-        // In a real implementation, the envelope should have a recipient_id field
-        let recipient_id: UserId = envelope
-            .sender_id
-            .parse()
-            .map_err(|e| anyhow::anyhow!("Invalid recipient_id: {}", e))?;
+        // Use Kafka message key as recipient_id (set by routing service)
+        let recipient_id: UserId = match recipient_key {
+            Some(key) => {
+                let key_str = std::str::from_utf8(key)
+                    .map_err(|e| anyhow::anyhow!("Invalid recipient key encoding: {}", e))?;
+                key_str
+                    .parse()
+                    .map_err(|e| anyhow::anyhow!("Invalid recipient_id in Kafka key: {}", e))?
+            }
+            None => {
+                // Fallback: shouldn't happen in normal flow
+                warn!("No Kafka message key, falling back to sender_id");
+                envelope
+                    .sender_id
+                    .parse()
+                    .map_err(|e| anyhow::anyhow!("Invalid sender_id: {}", e))?
+            }
+        };
 
         debug!(
             "Routing message to user {}: type={:?}",

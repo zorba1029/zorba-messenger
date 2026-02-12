@@ -118,13 +118,20 @@ fn create_token(claims: &Claims, secret: &str) -> Result<String, AppError> {
     Ok(format!("{}.{}.{}", header_b64, payload_b64, signature_b64))
 }
 
+/// Derive a proper 32-byte Ed25519 signing key from a secret string using HKDF-SHA256
+fn derive_key(secret: &str) -> [u8; 32] {
+    use hkdf::Hkdf;
+    use sha2::Sha256;
+    let hk = Hkdf::<Sha256>::new(Some(b"messenger-ed25519-jwt"), secret.as_bytes());
+    let mut key = [0u8; 32];
+    hk.expand(b"jwt-signing-key", &mut key)
+        .expect("32 bytes is a valid length for HKDF-SHA256 expand");
+    key
+}
+
 /// Sign message with Ed25519
 fn sign_message(message: &str, secret: &str) -> Result<Vec<u8>, AppError> {
-    // Derive signing key from secret (in production, use proper key derivation)
-    let mut key_bytes = [0u8; 32];
-    let secret_bytes = secret.as_bytes();
-    let len = secret_bytes.len().min(32);
-    key_bytes[..len].copy_from_slice(&secret_bytes[..len]);
+    let key_bytes = derive_key(secret);
 
     let signing_key = SigningKey::from_bytes(&key_bytes);
     let signature = signing_key.sign(message.as_bytes());
@@ -134,11 +141,7 @@ fn sign_message(message: &str, secret: &str) -> Result<Vec<u8>, AppError> {
 
 /// Verify Ed25519 signature
 fn verify_signature(message: &str, signature_bytes: &[u8], secret: &str) -> Result<(), AppError> {
-    // Derive verifying key from secret (same as signing)
-    let mut key_bytes = [0u8; 32];
-    let secret_bytes = secret.as_bytes();
-    let len = secret_bytes.len().min(32);
-    key_bytes[..len].copy_from_slice(&secret_bytes[..len]);
+    let key_bytes = derive_key(secret);
 
     let signing_key = SigningKey::from_bytes(&key_bytes);
     let verifying_key = signing_key.verifying_key();

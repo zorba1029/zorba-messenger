@@ -92,7 +92,7 @@ fn default_pool_size() -> u32 {
 }
 
 fn default_access_token_ttl() -> i64 {
-    3600 // 1 hour
+    900 // 15 minutes
 }
 
 fn default_refresh_token_ttl() -> i64 {
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(config.server.max_connections, 10000);
         assert_eq!(config.database.pg_pool_size, 10);
         assert_eq!(config.redis.pool_size, 10);
-        assert_eq!(config.auth.access_token_ttl_seconds, 3600);
+        assert_eq!(config.auth.access_token_ttl_seconds, 900);
         assert_eq!(config.auth.refresh_token_ttl_seconds, 2592000);
         assert_eq!(config.storage.region, "us-east-1");
     }

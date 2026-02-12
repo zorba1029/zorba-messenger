@@ -1,26 +1,25 @@
 # server/crates/auth-service/ — Authentication & User Management
 
-## Current Status: 75% — Functional But Security Flaws
+## Current Status: 85% — Core Auth Secure
 - OTP generation, storage in Redis, and verification works
 - JWT token creation and validation works (EdDSA / Ed25519)
-- **BUG**: Ed25519 key derived from raw string bytes — no KDF applied (P0, use HKDF or pre-generated key pair)
-- **BUG**: Access token TTL defaults to 3600s (1 hour) — should be 900s (15 min) (P0)
+- Ed25519 key derived via HKDF-SHA256 (salt: `messenger-ed25519-jwt`, info: `jwt-signing-key`) — **FIXED**
+- Access token TTL defaults to 900s (15 min) — **FIXED**
 - OTP comparison is not timing-safe — use constant-time compare (P1)
-- SQL migration files now at `server/migrations/pg/` (001-004)
+- SQL migration files at `server/migrations/pg/` (001-004)
 - No `contact_hashes` implementation yet (P2)
 - Library crate (no `main.rs`) — used as a dependency by api-gateway
 
 ### What Exists
 - `lib.rs`: AuthService struct with PostgreSQL pool + Redis + JWT keys
 - `otp.rs`: OTP generation (6-digit), Redis storage with TTL, verification
-- `jwt.rs`: EdDSA token creation/validation, Claims struct
-- `routes.rs`: register, verify, refresh handlers (Axum handlers)
+- `jwt.rs`: EdDSA token creation/validation, Claims struct, HKDF key derivation
+- `routes.rs`: register, verify, refresh handlers (Axum handlers with State)
 - `models.rs`: User, Device, RefreshToken structs
 
-### Must Fix Before Phase 2
-1. Use HKDF or load pre-generated Ed25519 key pair (not raw string bytes)
-2. Change access token TTL default to 900s
-3. Use constant-time comparison for OTP verification
+### Remaining P1
+1. Use constant-time comparison for OTP verification
+2. Implement contact_hashes (P2)
 
 ## Purpose
 Phone-number-based OTP authentication, JWT token management, user profile CRUD. Uses PostgreSQL.

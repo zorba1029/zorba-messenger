@@ -1,7 +1,8 @@
 //! API Gateway - HTTP REST entry point
 
-use axum::{http::Method, Router};
+use axum::{http::Method, middleware as axum_middleware, Router};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::timeout::TimeoutLayer;
@@ -12,6 +13,9 @@ mod health;
 mod middleware;
 mod openapi;
 mod routes;
+mod state;
+
+use state::AppState;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,12 +37,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.server.port
     );
 
+    // Connect to PostgreSQL
+    let pg_pool = sqlx::PgPool::connect(&config.database.pg_url).await?;
+    tracing::info!("Connected to PostgreSQL");
+
+    // Connect to Redis
+    let redis_client = redis::Client::open(config.redis.url.as_str())?;
+    let redis = redis_client.get_connection_manager().await?;
+    tracing::info!("Connected to Redis");
+
+    // Initialize auth service
+    let auth_service = Arc::new(messenger_auth_service::AuthService::new(
+        pg_pool.clone(),
+        redis,
+        config.clone(),
+    ));
+
+    // Create app state
+    let app_state = AppState {
+        auth_service: auth_service.clone(),
+        config: config.clone(),
+    };
+
+    // Protected routes (require JWT auth)
+    let protected_routes = Router::new()
+        .merge(routes::users::user_routes())
+        .merge(routes::conversations::conversation_routes())
+        .layer(axum_middleware::from_fn_with_state(
+            app_state.clone(),
+            middleware::auth::auth_middleware,
+        ))
+        .with_state(app_state.clone());
+
+    // Public routes (no auth needed)
+    let auth_api_routes = messenger_auth_service::routes::auth_routes(auth_service);
+
     // Build application router
     let app = Router::new()
-        .merge(routes::create_router())
+        .nest("/api/v1", protected_routes)
+        .nest("/api/v1", auth_api_routes)
         .merge(health::health_routes())
         .merge(openapi::openapi_routes())
-        // Middleware stack (order matters!)
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)
