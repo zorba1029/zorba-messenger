@@ -10,8 +10,8 @@ CREATE TABLE IF NOT EXISTS messages_by_conversation (
     encrypted_content BLOB,    -- AES-256-GCM encrypted
     media_url       TEXT,
     reply_to_msg_id UUID,
-    edit_version    INT DEFAULT 0,
-    is_deleted      BOOLEAN DEFAULT FALSE,
+    edit_version    INT,
+    is_deleted      BOOLEAN,
     deleted_for     SET<UUID>,  -- user IDs who deleted "for me"
     reactions       MAP<TEXT, FROZEN<SET<UUID>>>,  -- emoji -> user IDs
     ephemeral_ttl   INT,
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS conversation_members (
     user_id         UUID,
     role            TINYINT,  -- 0=member, 1=admin, 2=owner
     joined_at       TIMESTAMP,
-    last_read_seq   BIGINT DEFAULT 0,
+    last_read_seq   BIGINT,
     muted_until     TIMESTAMP,
     PRIMARY KEY (conversation_id, user_id)
 );
