@@ -1,23 +1,27 @@
 # mobile/ios/ — iOS App (SwiftUI)
 
+## Current Status: 0% — Not Started
+- Directory created, no implementation yet
+- Planned for Phase 7 (after web-client and desktop-client)
+- iOS-first: developer uses iPhone for testing
+
 ## Purpose
-Native iOS UI using SwiftUI. All business logic from `mobile/shared/` KMP module accessed via generated Objective-C/Swift bridging.
+Native iOS messaging client using SwiftUI. Communicates directly with the backend via REST API + WebSocket (no KMP shared layer — standalone Swift).
 
-## Architecture: MVVM + KMP Bridging
+## Tech Stack
+- **SwiftUI** for UI (iOS 17+)
+- **Swift Protobuf** (apple/swift-protobuf) for encoding/decoding Envelope messages
+- **URLSession** for REST API calls
+- **URLSessionWebSocketTask** for real-time messaging
+- **SwiftData** or Core Data for local message cache
+- **Keychain** for secure token storage
+
+## Architecture: MVVM
 ```
-SwiftUI View → ViewModel (ObservableObject) → KMP shared module (via SKIE or KMP-NativeCoroutines)
-      ↑                                                          │
-      └──── @Published properties ←───────────────────────────────┘
+SwiftUI View → ViewModel (@Observable) → Service Layer → REST API / WebSocket
 ```
 
-## KMP → Swift Interop
-Use SKIE (by Touchlab) for seamless Kotlin coroutine → Swift async/await bridging:
-```swift
-// Kotlin Flow → Swift AsyncSequence
-for await message in sharedRepository.observeMessages(conversationId).asyncSequence {
-    self.messages = message
-}
-```
+No KMP shared module — all logic is native Swift for simplicity and faster iteration.
 
 ## Screen Structure
 ```
@@ -25,7 +29,7 @@ Messenger/
 ├── MessengerApp.swift          # @main, navigation root
 ├── Views/
 │   ├── Auth/
-│   │   └── LoginView.swift
+│   │   └── LoginView.swift     # Phone + OTP flow
 │   ├── Conversations/
 │   │   ├── ConversationListView.swift
 │   │   └── ConversationRow.swift
@@ -43,44 +47,33 @@ Messenger/
 │   ├── ChatViewModel.swift
 │   └── AuthViewModel.swift
 ├── Services/
-│   ├── PushNotificationHandler.swift  # APNs
-│   └── BackgroundSyncManager.swift    # BGTaskScheduler
-├── Extensions/
-│   └── KMPBridge.swift               # KMP type adapters
+│   ├── APIClient.swift         # REST calls to api-gateway
+│   ├── WebSocketClient.swift   # Binary WS to connection-server
+│   ├── ProtoHelper.swift       # Protobuf encode/decode
+│   └── AuthManager.swift       # Token storage + refresh
 └── Resources/
 ```
 
-## Push Notifications (APNs)
-```swift
-class PushNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
-    func registerForPush() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
-        UIApplication.shared.registerForRemoteNotifications()
-    }
-
-    func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-        let tokenString = token.map { String(format: "%02.2hhx", $0) }.joined()
-        // Send to server
-    }
-}
+## Connection to Backend
 ```
-
-## iOS-Specific Features
-- **Notification Service Extension**: Decrypt/modify notifications before display
-- **CallKit**: For incoming VoIP call UI integration (Phase 4)
-- **Share Extension**: Share content from other apps to messenger (Phase 4+)
-- **Keychain**: Secure storage for auth tokens (via KMP iosMain)
+REST:      http://localhost:8080/api/v1/*       → api-gateway
+WebSocket: ws://localhost:8081/ws               → connection-server
+Media:     http://localhost:9000/*              → MinIO (presigned URLs)
+```
 
 ## Commands
 ```bash
+# Build via Xcode
+open mobile/ios/Messenger.xcodeproj
+
+# Or command line
 cd mobile/ios
 xcodebuild -scheme Messenger -sdk iphonesimulator build
-# Or open Messenger.xcodeproj in Xcode
 ```
 
 ## IMPORTANT
-- Minimum deployment target: iOS 16
-- KMP shared framework is embedded via SPM or CocoaPods
-- Use @MainActor for all ViewModel classes
-- Follow Apple Human Interface Guidelines
-- Test on both iPhone and iPad layouts
+- Minimum deployment target: iOS 17
+- Use @Observable (Swift 5.9+) instead of ObservableObject
+- Binary WebSocket frames for Protobuf (not Text frames)
+- JWT stored in Keychain (not UserDefaults)
+- Test on iPhone simulator and physical device

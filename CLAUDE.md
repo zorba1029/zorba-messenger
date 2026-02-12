@@ -10,9 +10,9 @@ Production-scale messaging system on par with KakaoTalk/Telegram/WhatsApp. Desig
 - **User DB**: PostgreSQL
 - **Cache/Presence**: Redis 7.x (or Valkey)
 - **File Storage**: MinIO (dev) → S3 + CloudFront (prod)
-- **Mobile Shared**: Kotlin Multiplatform (KMP)
-- **Android UI**: Jetpack Compose
-- **iOS UI**: SwiftUI
+- **Web Client**: HTML + CSS + vanilla JS, protobuf.js for WebSocket frames
+- **Desktop Client**: Tauri v2 (Rust + WebView, reuses web-client UI)
+- **Mobile (iOS)**: SwiftUI (iOS-first, developer uses iPhone)
 - **Infra**: Kubernetes (OrbStack local → AWS prod via Kustomize)
 
 ## Architecture Decisions
@@ -41,7 +41,7 @@ Wrap in newtype: `MessageId(Uuid)`, `UserId(Uuid)`, `ConversationId(Uuid)`
 ```
 messenger/
 ├── CLAUDE.md              ← YOU ARE HERE (root context)
-├── proto/                 ← Protobuf schemas (shared across server + mobile)
+├── proto/                 ← Protobuf schemas (shared across all clients)
 ├── server/                ← Rust workspace (all backend services)
 │   ├── crates/common/     ← Shared types, UUIDv7, config, errors
 │   ├── crates/api-gateway/
@@ -53,10 +53,10 @@ messenger/
 │   ├── crates/auth-service/
 │   ├── crates/push-service/
 │   └── crates/search-service/
+├── web-client/            ← Browser chat client (HTML + JS + WebSocket)
+├── desktop-client/        ← Tauri v2 desktop app (macOS/Windows/Linux)
 ├── mobile/
-│   ├── shared/            ← KMP shared module
-│   ├── android/           ← Jetpack Compose app
-│   └── ios/               ← SwiftUI app
+│   └── ios/               ← SwiftUI iOS app (iOS-first)
 ├── k8s/                   ← Kubernetes manifests (Kustomize)
 │   ├── base/
 │   └── overlays/{local,staging,production}/
@@ -79,12 +79,15 @@ cd proto && buf generate
 # Local infra (Docker Compose for dev)
 docker compose -f docker-compose.dev.yml up -d
 
+# Web client
+cd web-client && python3 -m http.server 3000
+# Then open http://localhost:3000
+
+# Desktop client (Tauri)
+cd desktop-client && cargo tauri dev
+
 # K8s local (OrbStack)
 kubectl apply -k k8s/overlays/local/
-
-# Mobile
-cd mobile/shared && ./gradlew check
-cd mobile/android && ./gradlew installDebug
 ```
 
 ## Message Lifecycle
@@ -109,12 +112,15 @@ message Envelope {
 ```
 
 ## Development Phases
-1. **Phase 1** (2-3w): 1:1 text + offline delivery + read receipts
-2. **Phase 2** (2w): Group chat + member management
-3. **Phase 3** (2w): Edit/delete/reactions + server search
-4. **Phase 4** (2w): Media transfer + WebRTC calls
-5. **Phase 5** (2w): K8s deployment + load testing
-6. **Phase 6** (optional): Secret chat (1:1 E2EE)
+1. **Phase 1** (2-3w): 1:1 text + offline delivery + read receipts — **COMPLETE**
+2. **Phase 2** (2w): Group chat + member management — **COMPLETE**
+3. **Phase 3** (2w): Edit/delete/reactions + server search — **COMPLETE**
+4. **Phase 4** (2w): Media transfer + push + call signaling — **COMPLETE**
+5. **Phase 5**: Web client (browser chat UI) + E2E infra smoke test
+6. **Phase 6**: Desktop client (Tauri v2) — reuse web-client UI
+7. **Phase 7**: iOS app (SwiftUI) — iOS-first mobile client
+8. **Phase 8**: K8s deployment + load testing
+9. **Phase 9** (optional): Secret chat (1:1 E2EE)
 
 ## Phase 1 Status — COMPLETE
 1:1 text messaging, offline delivery, read receipts working end-to-end. All P0/P1 fixed.
@@ -164,6 +170,7 @@ docker compose -f docker-compose.dev.yml up -d
 ### Service Port Assignments
 | Service | Port | Protocol |
 |---------|------|----------|
+| web-client | 3000 | HTTP (static files) |
 | api-gateway | 8080 | HTTP |
 | connection-server | 8081 | WebSocket |
 | message-router | (none) | Kafka consumer only |
@@ -202,10 +209,10 @@ When using Claude Code Agent Teams, spawn teammates per domain:
 - **backend-api**: `api-gateway/`, `auth-service/` — REST API + auth
 - **infra-engineer**: `k8s/`, `scripts/`, Docker Compose — infrastructure
 
-For Phase 2+, additional teams:
-- **team-group**: Group chat + channels (`group-service/`)
-- **team-media**: Media upload + WebRTC signaling (`media-service/`, `push-service/`)
-- **team-mobile**: KMP shared + Android + iOS (`mobile/`)
+Client teams:
+- **team-web**: Browser chat client (`web-client/`) — HTML + JS + WebSocket + protobuf.js
+- **team-desktop**: Tauri desktop app (`desktop-client/`) — reuse web UI + Rust backend
+- **team-ios**: SwiftUI iOS app (`mobile/ios/`) — native iOS client
 - **team-infra**: K8s manifests + monitoring (`k8s/`)
 
 ## Git Convention
@@ -218,10 +225,11 @@ Use `thiserror` for library errors, `anyhow` for application errors.
 All services return structured errors with trace_id for distributed tracing.
 
 ## Testing Strategy
-- Unit tests: `#[cfg(test)]` modules in each file
+- Unit tests: `#[cfg(test)]` modules in each file (93 passing)
 - Integration tests: `server/tests/integration/`
+- E2E tests: web-client manual testing against local Docker Compose infra
 - Load tests: k6 scripts in `scripts/`
-- Mobile: KMP shared tests + platform-specific UI tests
+- iOS: XCTest + SwiftUI previews
 
 ## IMPORTANT Rules
 - NEVER use `unwrap()` in production code. Use `?` operator or explicit error handling.
