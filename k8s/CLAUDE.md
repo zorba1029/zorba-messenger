@@ -153,7 +153,7 @@ spec:
 kubectl apply -k k8s/overlays/local/
 kubectl get pods -A
 kubectl logs -f deployment/api-gateway -n msg-app
-kubectl port-forward svc/api-gateway 8080:8080 -n msg-app
+kubectl port-forward svc/api-gateway 9090:9090 -n msg-app
 kubectl port-forward svc/grafana 3000:3000 -n msg-monitoring
 
 # Staging/Prod

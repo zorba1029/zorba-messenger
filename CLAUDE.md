@@ -174,8 +174,8 @@ docker compose -f docker-compose.dev.yml up -d
 | Service | Port | Protocol |
 |---------|------|----------|
 | web-client | 3000 | HTTP (static files) |
-| api-gateway | 8080 | HTTP |
-| connection-server | 8081 | WebSocket |
+| api-gateway | 9090 | HTTP |
+| connection-server | 9091 | WebSocket |
 | message-router | (none) | Kafka consumer only |
 | PostgreSQL | 5432 | TCP |
 | ScyllaDB | 9042 | CQL |

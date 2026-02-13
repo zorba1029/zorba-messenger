@@ -57,7 +57,7 @@ export const options = {
 };
 
 export default function () {
-  const url = 'ws://localhost:8080/ws';
+  const url = 'ws://localhost:9090/ws';
   ws.connect(url, {}, function (socket) {
     socket.on('open', () => { /* send auth + messages */ });
     socket.on('message', (data) => { /* validate responses */ });

@@ -72,8 +72,8 @@ com.zorba.messenger/
 
 ## Connection to Backend
 ```
-REST:      http://10.0.2.2:8080/api/v1/*       → api-gateway (10.0.2.2 = host from emulator)
-WebSocket: ws://10.0.2.2:8081/ws               → connection-server
+REST:      http://10.0.2.2:9090/api/v1/*       → api-gateway (10.0.2.2 = host from emulator)
+WebSocket: ws://10.0.2.2:9091/ws               → connection-server
 Media:     http://10.0.2.2:9000/*              → MinIO (presigned URLs)
 ```
 

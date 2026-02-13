@@ -56,8 +56,8 @@ Messenger/
 
 ## Connection to Backend
 ```
-REST:      http://localhost:8080/api/v1/*       → api-gateway
-WebSocket: ws://localhost:8081/ws               → connection-server
+REST:      http://localhost:9090/api/v1/*       → api-gateway
+WebSocket: ws://localhost:9091/ws               → connection-server
 Media:     http://localhost:9000/*              → MinIO (presigned URLs)
 ```
 

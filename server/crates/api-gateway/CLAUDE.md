@@ -12,7 +12,7 @@
 - Media routes: 3 endpoints (initiate upload, complete upload, download URL) via MediaService
 - Device routes: 3 endpoints (register, list, unregister) via PushService
 - Rate limiting middleware not yet wired (P2)
-- Binary crate (has `main.rs`) — runs on port 8080
+- Binary crate (has `main.rs`) — runs on port 9090
 
 ### What Exists
 - `main.rs`: Full Axum server — connects PG + Redis + ScyllaDB + Kafka, creates all services

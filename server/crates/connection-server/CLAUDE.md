@@ -8,7 +8,7 @@
 - **Pong detection**: AtomicBool flag shared between keepalive and recv tasks; dead connections detected
 - **No `expect()`/`unwrap()`** in production code — all replaced with `?` or graceful error handling
 - **Presence Pub/Sub**: subscribes to `presence:updates` Redis channel, broadcasts to connected clients
-- Binary crate (has `main.rs`) — runs on port 8081
+- Binary crate (has `main.rs`) — runs on port 9091
 
 ### What Exists
 - `main.rs`: Axum server with WebSocket upgrade route

@@ -59,8 +59,8 @@ web-client/
 
 ## Vite Proxy (CORS-free)
 All requests go through `localhost:3000`:
-- `/api/*` → `http://localhost:8080` (api-gateway)
-- `/ws` → `ws://localhost:8081` (connection-server WebSocket)
+- `/api/*` → `http://localhost:9090` (api-gateway)
+- `/ws` → `ws://localhost:9091` (connection-server WebSocket)
 
 ## WebSocket Protocol
 1. Connect to `/ws` (proxied to connection-server)
@@ -135,7 +135,7 @@ addGroupMembers(groupId, userIds)                  // POST /groups/:id/members
 ## Dev Testing Flow
 1. Start backend: `docker compose -f docker-compose.dev.yml up -d`
 2. Apply migration: `docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/007_add_password_auth.sql`
-3. Start services: api-gateway (8080), connection-server (8081), message-router
+3. Start services: api-gateway (9090), connection-server (9091), message-router
 4. `cd web-client && npm run dev`
 5. Open two tabs at http://localhost:3000
 6. **Register**: Phone → OTP (123456) → Set nickname + password + email → App loads

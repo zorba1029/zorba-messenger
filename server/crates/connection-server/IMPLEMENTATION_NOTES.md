@@ -1,13 +1,13 @@
 # Connection Server — Implementation Notes
 
 ## What Was Built
-- **main.rs**: Axum server with WebSocket upgrade route on port 8081
+- **main.rs**: Axum server with WebSocket upgrade route on port 9091
 - **server.rs**: ConnectionServer with DashMap<UserId, WsSender> (bounded mpsc::Sender), Kafka producer/consumer, Redis presence, graceful shutdown (SIGTERM)
 - **ws.rs**: WebSocket upgrade handler, JWT authentication on connect (first Text frame), binary frames for Protobuf, per-connection Tokio tasks (send, recv, keepalive), message forwarding to Kafka
 - **kafka.rs**: Producer to messages.inbound, consumer from messages.outbound.{server_id}, message delivery to connected users using message key as recipient_id, try_send with backpressure
 - **presence.rs**: Redis presence tracking (set_online, set_offline, refresh, heartbeat loop every 2min), subscribes to `presence:updates` Redis Pub/Sub channel and broadcasts to connected clients
 - **keepalive.rs**: Ping every 30s, pong detection via AtomicBool flag shared between keepalive and recv tasks, dead connection cleanup on pong timeout
-- Binary crate — runs on port 8081
+- Binary crate — runs on port 9091
 
 ## Design Decisions
 - DashMap for concurrent connection storage (better than RwLock<HashMap>)

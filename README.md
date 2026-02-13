@@ -114,8 +114,8 @@ cd server && cargo run --bin message-router
 
 | Service | Port | Description |
 |---------|------|-------------|
-| API Gateway | 8080 | REST API + Swagger UI (`/swagger-ui`) |
-| Connection Server | 8081 | WebSocket gateway for real-time messaging |
+| API Gateway | 9090 | REST API + Swagger UI (`/swagger-ui`) |
+| Connection Server | 9091 | WebSocket gateway for real-time messaging |
 | Message Router | — | Kafka consumer, message persistence + routing |
 | Presence Service | — | Library crate, used by connection-server |
 | Auth Service | — | Library crate, used by api-gateway |

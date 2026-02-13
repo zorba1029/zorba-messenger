@@ -38,7 +38,7 @@ web-client/
 │   │   ├── messageStore.js   # Messages + status + typing
 │   │   └── wsStore.js        # WS connection + event routing
 │   ├── components/
-│   │   ├── LoginScreen.jsx   # Phone + OTP two-step auth
+│   │   ├── LoginScreen.jsx   # Dual auth: phone+OTP / email+password / registration
 │   │   ├── MainLayout.jsx    # Sidebar + ChatView split
 │   │   ├── UserInfo.jsx      # Header bar (name, ID, status, logout)
 │   │   ├── Sidebar.jsx       # Conversation list + actions
@@ -57,8 +57,8 @@ web-client/
 ### Vite Dev Proxy
 ```js
 proxy: {
-  '/api': 'http://localhost:8080',        // api-gateway
-  '/ws': { target: 'ws://localhost:8081', ws: true }  // connection-server
+  '/api': 'http://localhost:9090',        // api-gateway
+  '/ws': { target: 'ws://localhost:9091', ws: true }  // connection-server
 }
 ```
 All requests go through `localhost:3000` — no CORS configuration needed.
@@ -80,7 +80,7 @@ Generates a single ES6 module from all `.proto` files. The generated file is git
 - All API endpoints wrapped as named exports (register, verify, getProfile, listConversations, createConversation, getMessages, createGroup, addGroupMembers)
 
 ### WebSocket Client (`src/lib/ws.js`)
-- Connects to `/ws` (proxied to connection-server on port 8081)
+- Connects to `/ws` (proxied to connection-server on port 9091)
 - Auth: sends JWT as first **Text** frame (server has 10-second timeout)
 - All subsequent frames: **Binary** protobuf Envelope messages
 - Event-emitter pattern: `on('SEND', cb)`, `on('ACK', cb)`, etc.
@@ -112,7 +112,8 @@ User sends → addMessage(pending) → wsClient.send(binary)
 ---
 
 ## Features
-- Phone + OTP authentication (dev OTP: `123456`)
+- **Dual login**: Phone + OTP and Email/Nickname + Password (see [auth-email-nickname-login.md](auth-email-nickname-login.md))
+- Registration completion flow (nickname + password + optional email) after first OTP
 - JWT token persistence + auto-refresh
 - Conversation list (1:1 direct + group chats)
 - Real-time messaging via WebSocket (binary protobuf Envelope)
@@ -129,7 +130,7 @@ User sends → addMessage(pending) → wsClient.send(binary)
 
 ## E2E Testing Flow
 1. `docker compose -f docker-compose.dev.yml up -d`
-2. Start api-gateway (8080), connection-server (8081), message-router
+2. Start api-gateway (9090), connection-server (9091), message-router
 3. `cd web-client && npm run dev`
 4. Open two browser tabs at http://localhost:3000
 5. Tab 1: Register `+1111111111`, verify with `123456`
