@@ -13,7 +13,7 @@ export default function UserInfo() {
   const displayName = user?.display_name || user?.phone_number || 'User';
   const nickname = user?.nickname;
   const maskedIdentity = user?.phone_masked || user?.email_masked;
-  const shortId = userId ? userId.slice(0, 8) : '';
+  const shortId = userId ? userId.slice(0, 16) : '';
 
   const handleCopyId = useCallback(() => {
     if (userId) {
@@ -34,14 +34,12 @@ export default function UserInfo() {
         </div>
         <div>
           <span className="text-sm font-medium text-gray-900">{displayName}</span>
-          {nickname && (
-            <div className="text-xs text-gray-500">@{nickname}</div>
-          )}
-          {maskedIdentity && (
-            <div className="text-xs text-gray-400">{maskedIdentity}</div>
-          )}
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-gray-400">{shortId}...</span>
+          <div className="flex items-center gap-1 text-xs text-gray-500">
+            {nickname && <span>@{nickname}</span>}
+            {nickname && maskedIdentity && <span className="text-gray-300">|</span>}
+            {maskedIdentity && <span className="text-gray-400">{maskedIdentity}</span>}
+            {(nickname || maskedIdentity) && <span className="text-gray-300">|</span>}
+            <span className="text-gray-400">{shortId}...</span>
             <button
               onClick={handleCopyId}
               className="text-gray-400 hover:text-gray-600 transition-colors"
