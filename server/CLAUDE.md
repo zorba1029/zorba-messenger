@@ -149,7 +149,10 @@ migrations/
 │   ├── 001_create_users.sql
 │   ├── 002_create_devices.sql
 │   ├── 003_create_refresh_tokens.sql
-│   └── 004_create_contact_hashes.sql
+│   ├── 004_create_contact_hashes.sql
+│   ├── 005_create_groups.sql
+│   ├── 006_create_media.sql
+│   └── 007_add_password_auth.sql
 └── scylla/
     ├── 001_create_keyspace.cql
     └── 002_create_tables.cql

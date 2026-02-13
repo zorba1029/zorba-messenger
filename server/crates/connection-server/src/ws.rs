@@ -6,7 +6,6 @@ use axum::{
     extract::{State, WebSocketUpgrade},
     response::Response,
 };
-use bytes::Bytes;
 use futures::{SinkExt, StreamExt};
 use messenger_common::{gen::Envelope, UserId};
 use prost::Message as _;
@@ -55,7 +54,7 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
     // Spawn task to send messages from channel to WebSocket
     let mut send_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
-            if ws_tx.send(Message::Binary(Bytes::from(msg))).await.is_err() {
+            if ws_tx.send(msg).await.is_err() {
                 break;
             }
         }

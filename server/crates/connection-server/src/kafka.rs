@@ -129,7 +129,9 @@ impl KafkaService {
         // Find the WebSocket sender for this user
         if let Some(tx) = self.state.connections.get(&recipient_id) {
             // Send the message to the WebSocket
-            match tx.try_send(payload.to_vec()) {
+            match tx.try_send(axum::extract::ws::Message::Binary(
+                bytes::Bytes::copy_from_slice(payload),
+            )) {
                 Ok(()) => {
                     debug!("Message delivered to user {}", recipient_id);
                 }
