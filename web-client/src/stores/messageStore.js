@@ -8,15 +8,19 @@ export const useMessageStore = create((set, get) => ({
 
   fetchMessages: async (conversationId, beforeSeq, limit = 50) => {
     const messages = await api.getMessages(conversationId, beforeSeq, limit);
-    set(state => ({
-      messagesByConversation: {
-        ...state.messagesByConversation,
-        [conversationId]: [
-          ...(beforeSeq ? (state.messagesByConversation[conversationId] || []) : []),
-          ...messages,
-        ].sort((a, b) => (a.sequence_num || 0) - (b.sequence_num || 0)),
-      },
-    }));
+    set(state => {
+      const existing = state.messagesByConversation[conversationId] || [];
+      // Merge server messages with locally-added WS messages, dedup by message_id
+      const serverIds = new Set(messages.map(m => m.message_id).filter(Boolean));
+      const localOnly = existing.filter(m => m.message_id && !serverIds.has(m.message_id));
+      return {
+        messagesByConversation: {
+          ...state.messagesByConversation,
+          [conversationId]: [...messages, ...localOnly]
+            .sort((a, b) => (a.sequence_num || a.timestamp || 0) - (b.sequence_num || b.timestamp || 0)),
+        },
+      };
+    });
     return messages;
   },
 

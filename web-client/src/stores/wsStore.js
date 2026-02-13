@@ -26,6 +26,13 @@ export const useWsStore = create((set, get) => ({
       const msg = envelope.message || envelope.payload?.message;
       if (!msg) return;
 
+      // If this conversation is unknown, fetch the full list so it appears in the sidebar
+      const convStore = useConversationStore.getState();
+      const known = convStore.conversations.some(c => c.conversation_id === conversationId);
+      if (!known) {
+        convStore.fetchConversations();
+      }
+
       useMessageStore.getState().addMessage(conversationId, {
         event_id: envelope.eventId || envelope.event_id,
         message_id: msg.messageId || msg.message_id,
@@ -37,7 +44,7 @@ export const useWsStore = create((set, get) => ({
         timestamp: envelope.timestamp,
       });
 
-      useConversationStore.getState().updateLastMessage(
+      convStore.updateLastMessage(
         conversationId,
         envelope.serverMeta?.serverTimestamp || envelope.server_meta?.server_timestamp || envelope.timestamp
       );
