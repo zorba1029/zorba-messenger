@@ -16,7 +16,17 @@ function formatRelativeTime(timestamp) {
 export default function ConversationItem({ conversation, isSelected, onClick }) {
   const isGroup = conversation.conversation_type === 1;
   const shortId = conversation.conversation_id?.slice(0, 8) || '???';
-  const displayName = conversation.name || shortId;
+
+  // For direct chats, use the other participant's info if available
+  let displayName;
+  let subtitle = null;
+  if (!isGroup && conversation.participants?.length > 0) {
+    const participant = conversation.participants[0];
+    displayName = participant.display_name || participant.nickname || shortId;
+    subtitle = participant.phone_masked || participant.email_masked || null;
+  } else {
+    displayName = conversation.name || shortId;
+  }
 
   return (
     <button
@@ -43,6 +53,9 @@ export default function ConversationItem({ conversation, isSelected, onClick }) 
             {formatRelativeTime(conversation.last_message_at)}
           </span>
         </div>
+        {subtitle && (
+          <div className="text-xs text-gray-400 truncate">{subtitle}</div>
+        )}
         <span className={`text-xs px-1.5 py-0.5 rounded ${
           isGroup
             ? 'bg-purple-50 text-purple-600'

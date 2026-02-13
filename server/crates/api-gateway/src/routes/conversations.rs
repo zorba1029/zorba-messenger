@@ -10,12 +10,25 @@ use axum::{
 use messenger_common::{AppError, ConversationId, UserId};
 use scylla::frame::value::CqlTimestamp;
 use serde::{Deserialize, Serialize};
+use sqlx::Row;
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Serialize)]
+pub struct ParticipantInfo {
+    pub user_id: String,
+    pub display_name: Option<String>,
+    pub nickname: Option<String>,
+    pub avatar_url: Option<String>,
+    pub phone_masked: Option<String>,
+    pub email_masked: Option<String>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct ConversationSummary {
     pub conversation_id: String,
     pub conversation_type: i8,
     pub last_message_at: Option<i64>,
+    pub participants: Vec<ParticipantInfo>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -71,7 +84,14 @@ async fn list_conversations(
         .await
         .map_err(|e| AppError::Database(format!("scylla query failed: {}", e)))?;
 
-    let mut summaries = Vec::new();
+    // First pass: collect conversation IDs and types
+    struct ConvInfo {
+        conversation_id: uuid::Uuid,
+        conversation_type: i8,
+        last_message_at: Option<i64>,
+    }
+
+    let mut conv_infos = Vec::new();
 
     if let Some(rows) = result.rows {
         for row in rows {
@@ -100,13 +120,102 @@ async fn list_conversations(
                 0
             };
 
-            summaries.push(ConversationSummary {
-                conversation_id: conv_id.to_string(),
+            conv_infos.push(ConvInfo {
+                conversation_id: conv_id,
                 conversation_type: conv_type,
                 last_message_at: last_msg_at.map(|t| t.0),
             });
         }
     }
+
+    // Second pass: for each conversation, get member user_ids from ScyllaDB
+    let mut conv_members: HashMap<uuid::Uuid, Vec<uuid::Uuid>> = HashMap::new();
+    let mut all_member_ids: HashSet<uuid::Uuid> = HashSet::new();
+
+    for info in &conv_infos {
+        let members_query = "SELECT user_id FROM conversation_members WHERE conversation_id = ?";
+        let members_result = state
+            .scylla
+            .query_unpaged(members_query, (info.conversation_id,))
+            .await
+            .map_err(|e| AppError::Database(format!("scylla query failed: {}", e)))?;
+
+        let mut member_ids = Vec::new();
+        if let Some(rows) = members_result.rows {
+            for row in rows {
+                let (member_id,): (uuid::Uuid,) = row.into_typed().map_err(|e| {
+                    AppError::Database(format!("row deserialization failed: {}", e))
+                })?;
+                // Exclude the requesting user from participants
+                if member_id != user_id.0 {
+                    member_ids.push(member_id);
+                    all_member_ids.insert(member_id);
+                }
+            }
+        }
+        conv_members.insert(info.conversation_id, member_ids);
+    }
+
+    // Batch-fetch user profiles from PostgreSQL
+    let member_ids_vec: Vec<uuid::Uuid> = all_member_ids.into_iter().collect();
+    let mut profiles: HashMap<uuid::Uuid, ParticipantInfo> = HashMap::new();
+
+    if !member_ids_vec.is_empty() {
+        let rows = sqlx::query(
+            "SELECT id, display_name, nickname, avatar_url, phone_masked, email_masked
+             FROM users WHERE id = ANY($1)",
+        )
+        .bind(&member_ids_vec)
+        .fetch_all(&state.pg_pool)
+        .await
+        .map_err(|e| AppError::Database(format!("failed to fetch user profiles: {}", e)))?;
+
+        for row in rows {
+            let id: uuid::Uuid = row.get("id");
+            profiles.insert(
+                id,
+                ParticipantInfo {
+                    user_id: id.to_string(),
+                    display_name: row.get("display_name"),
+                    nickname: row.get("nickname"),
+                    avatar_url: row.get("avatar_url"),
+                    phone_masked: row.get("phone_masked"),
+                    email_masked: row.get("email_masked"),
+                },
+            );
+        }
+    }
+
+    // Build final summaries with participants
+    let summaries = conv_infos
+        .into_iter()
+        .map(|info| {
+            let participants = conv_members
+                .get(&info.conversation_id)
+                .map(|ids| {
+                    ids.iter()
+                        .filter_map(|id| {
+                            profiles.get(id).map(|p| ParticipantInfo {
+                                user_id: p.user_id.clone(),
+                                display_name: p.display_name.clone(),
+                                nickname: p.nickname.clone(),
+                                avatar_url: p.avatar_url.clone(),
+                                phone_masked: p.phone_masked.clone(),
+                                email_masked: p.email_masked.clone(),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            ConversationSummary {
+                conversation_id: info.conversation_id.to_string(),
+                conversation_type: info.conversation_type,
+                last_message_at: info.last_message_at,
+                participants,
+            }
+        })
+        .collect();
 
     Ok(Json(summaries))
 }

@@ -18,6 +18,7 @@ pub async fn create_or_get_user(
     phone_number: &str,
 ) -> Result<CreateOrGetUserResult, AppError> {
     let phone_hash = hash_phone(phone_number);
+    let phone_masked = mask_phone(phone_number);
 
     // Try to find existing user
     let row = sqlx::query(
@@ -49,12 +50,13 @@ pub async fn create_or_get_user(
     // Create new user
     let user_id = UserId::new();
     let row = sqlx::query(
-        "INSERT INTO users (id, phone_hash, created_at, updated_at)
-         VALUES ($1, $2, NOW(), NOW())
+        "INSERT INTO users (id, phone_hash, phone_masked, created_at, updated_at)
+         VALUES ($1, $2, $3, NOW(), NOW())
          RETURNING id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at, registration_complete",
     )
     .bind(user_id.0)
     .bind(&phone_hash)
+    .bind(&phone_masked)
     .fetch_one(pool)
     .await
     .map_err(|e| AppError::Database(format!("failed to create user: {}", e)))?;
@@ -200,6 +202,7 @@ pub async fn complete_registration(
     password_hash: &str,
     email_hash: Option<&str>,
     display_name: Option<&str>,
+    email_masked: Option<&str>,
 ) -> Result<(), AppError> {
     let effective_display_name = display_name.unwrap_or(nickname);
 
@@ -209,6 +212,7 @@ pub async fn complete_registration(
             password_hash = $3,
             email_hash = $4,
             display_name = $5,
+            email_masked = $6,
             registration_complete = TRUE,
             updated_at = NOW()
          WHERE id = $1 AND registration_complete = FALSE",
@@ -218,6 +222,7 @@ pub async fn complete_registration(
     .bind(password_hash)
     .bind(email_hash)
     .bind(effective_display_name)
+    .bind(email_masked)
     .execute(pool)
     .await;
 
@@ -321,6 +326,32 @@ pub async fn is_nickname_available(pool: &PgPool, nickname: &str) -> Result<bool
     Ok(row.is_none())
 }
 
+/// Mask a phone number for display: +1234567890 → +1***7890
+pub fn mask_phone(phone: &str) -> String {
+    let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() <= 4 {
+        return phone.to_string();
+    }
+    let prefix = if phone.starts_with('+') { "+" } else { "" };
+    let first = &digits[..1];
+    let last4 = &digits[digits.len() - 4..];
+    format!("{}{}***{}", prefix, first, last4)
+}
+
+/// Mask an email for display: test@example.com → t***@example.com
+pub fn mask_email(email: &str) -> String {
+    match email.split_once('@') {
+        Some((local, domain)) => {
+            if local.is_empty() {
+                return format!("***@{}", domain);
+            }
+            let first = &local[..1];
+            format!("{}***@{}", first, domain)
+        }
+        None => "***".to_string(),
+    }
+}
+
 /// Hash phone number with SHA-256
 fn hash_phone(phone_number: &str) -> String {
     let mut hasher = Sha256::new();
@@ -368,5 +399,19 @@ mod tests {
     fn test_hash_email_length() {
         let hash = hash_email("test@example.com");
         assert_eq!(hash.len(), 64); // SHA-256 = 64 hex chars
+    }
+
+    #[test]
+    fn test_mask_phone() {
+        assert_eq!(mask_phone("+1234567890"), "+1***7890");
+        assert_eq!(mask_phone("+821012345678"), "+8***5678");
+        assert_eq!(mask_phone("+1234"), "+1234"); // too short to mask
+    }
+
+    #[test]
+    fn test_mask_email() {
+        assert_eq!(mask_email("test@example.com"), "t***@example.com");
+        assert_eq!(mask_email("alice.smith@gmail.com"), "a***@gmail.com");
+        assert_eq!(mask_email("x@y.com"), "x***@y.com");
     }
 }
