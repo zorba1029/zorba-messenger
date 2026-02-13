@@ -1,11 +1,13 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
-## Current Status: 97% — Phase 5+ (Auth Enhancement)
+## Current Status: 98% — Phase 5+ (Auth + User Profiles Enhancement)
 - `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, Kafka producer, PG pool, ScyllaDB session
 - Auth middleware validates JWT tokens and injects `UserId` into request extensions
-- User profile routes: `GET/PUT /api/v1/users/me` with nickname + registration_complete fields
+- User profile routes: `GET/PUT /api/v1/users/me` with nickname, registration_complete, phone_masked, email_masked
+- User lookup: `GET /api/v1/users/:id` returns PublicUserProfile
+- User search: `GET /api/v1/users/search?q=&limit=` searches by nickname prefix (min 2 chars, max 20 results)
 - Registration completion route: `POST /api/v1/auth/complete-registration` (protected, requires JWT)
-- Conversation routes: real ScyllaDB queries (list, create 1:1, message history with pagination)
+- Conversation routes: ScyllaDB queries with participant profile enrichment (list, create 1:1, message history)
 - Group routes: 10 endpoints (CRUD, members, roles, invites) via GroupService
 - Message action routes: edit, delete, add/remove reaction — publish to Kafka for async processing
 - Search route: `GET /search` delegates to SearchService
@@ -18,8 +20,8 @@
 - `main.rs`: Full Axum server — connects PG + Redis + ScyllaDB + Kafka, creates all services
 - `state.rs`: `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, FutureProducer, PgPool, ScyllaDB Session
 - `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips `/api/v1/auth/*` paths, injects `UserId`
-- `routes/users.rs`: GET/PUT `/users/me` (with nickname, registration_complete), POST `/auth/complete-registration` — PostgreSQL queries + AuthService
-- `routes/conversations.rs`: Real ScyllaDB-backed conversation CRUD + message history
+- `routes/users.rs`: GET/PUT `/users/me` (with phone_masked, email_masked), GET `/users/:id` (PublicUserProfile), GET `/users/search` (nickname prefix), POST `/auth/complete-registration` — PostgreSQL queries + AuthService
+- `routes/conversations.rs`: ScyllaDB-backed conversation CRUD + message history + participant profile enrichment (ScyllaDB members → PG batch fetch)
 - `routes/groups.rs`: 10 group management endpoints via GroupService
 - `routes/messages.rs`: 4 message action endpoints (edit, delete, reaction add/remove) via Kafka
 - `routes/search.rs`: Search endpoint via SearchService
@@ -59,12 +61,14 @@ POST   /api/v1/auth/refresh                                 → auth-service
 POST   /api/v1/auth/check-nickname                          → auth-service (nickname availability)
 
 # User (protected)
-GET    /api/v1/users/me                                     → user profile (incl. nickname, registration_complete)
+GET    /api/v1/users/me                                     → user profile (incl. nickname, registration_complete, phone_masked, email_masked)
 PUT    /api/v1/users/me                                     → update profile
+GET    /api/v1/users/search?q=&limit=                       → search users by nickname prefix (min 2 chars, max 20)
+GET    /api/v1/users/:id                                    → public user profile by ID
 POST   /api/v1/auth/complete-registration                   → set nickname + password + email (protected)
 
 # Conversations (protected)
-GET    /api/v1/conversations                                → list conversations (ScyllaDB)
+GET    /api/v1/conversations                                → list conversations with participant profiles (ScyllaDB + PG)
 POST   /api/v1/conversations                                → create 1:1 conversation
 GET    /api/v1/conversations/:id/messages?before=&limit=    → message history
 

@@ -152,7 +152,8 @@ migrations/
 │   ├── 004_create_contact_hashes.sql
 │   ├── 005_create_groups.sql
 │   ├── 006_create_media.sql
-│   └── 007_add_password_auth.sql
+│   ├── 007_add_password_auth.sql
+│   └── 008_add_masked_contact.sql
 └── scylla/
     ├── 001_create_keyspace.cql
     └── 002_create_tables.cql

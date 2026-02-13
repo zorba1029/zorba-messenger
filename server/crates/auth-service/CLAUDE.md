@@ -10,10 +10,11 @@
 - **Registration completion**: nickname + password + optional email after OTP verification
 - **Nickname availability check**: real-time validation endpoint
 - **Rate limiting**: 10 failed login attempts per hour per identifier (Redis)
-- SQL migration files at `server/migrations/pg/` (001-007)
+- **Phone/email masking**: `mask_phone()`, `mask_email()` for display-safe identity (e.g., `+1***7890`, `t***@example.com`)
+- SQL migration files at `server/migrations/pg/` (001-008)
 - No `contact_hashes` implementation yet (P2)
 - Library crate (no `main.rs`) — used as dependency by api-gateway and connection-server
-- **21 unit tests** (OTP, JWT, password hash/verify, nickname validation, email hash)
+- **23 unit tests** (OTP, JWT, password hash/verify, nickname validation, email hash, phone/email masking)
 
 ### What Exists
 - `lib.rs`: Module declarations, re-exports AuthService
@@ -22,7 +23,7 @@
 - `password.rs`: Argon2id hash/verify (m=19456, t=2, p=1), password validation (8-128 chars), nickname validation (3-30, lowercase+digits+underscore), timing-safe dummy verify
 - `routes.rs`: register, verify, refresh, login, check-nickname handlers (Axum handlers with State)
 - `models.rs`: User, Device, VerifyResponse (with registration_complete), LoginRequest, CompleteRegistrationRequest/Response, CheckNicknameRequest/Response
-- `db.rs`: User CRUD, device upsert, refresh token rotation, email/nickname lookup, complete_registration, nickname availability check
+- `db.rs`: User CRUD, device upsert, refresh token rotation, email/nickname lookup, complete_registration (with email_masked), nickname availability check, mask_phone, mask_email
 - `service.rs`: AuthService with register, verify, refresh, login, complete_registration, check_nickname methods
 
 ## Purpose

@@ -109,6 +109,9 @@ Identifier + Password input → Login → Go to app
 - Connection status indicator (green/red dot)
 - Copy user ID to clipboard (for sharing between test tabs)
 - Load earlier messages (pagination via sequence numbers)
+- **Conversation sidebar** shows participant names + masked contact for direct chats
+- **Nickname search** in NewChatDialog (300ms debounce, result dropdown, UUID paste fallback)
+- **User identity display** in UserInfo (@nickname + masked phone/email)
 
 ## API Functions (api.js)
 ```javascript
@@ -123,6 +126,8 @@ refreshTokens()                                    // POST /auth/refresh
 // User profile (protected)
 getProfile()                                       // GET /users/me
 updateProfile(fields)                              // PUT /users/me
+getUserById(userId)                                // GET /users/:id (public profile)
+searchUsers(query, limit)                          // GET /users/search?q=&limit= (nickname prefix)
 
 // Conversations + Groups (protected)
 listConversations()                                // GET /conversations
@@ -134,7 +139,7 @@ addGroupMembers(groupId, userIds)                  // POST /groups/:id/members
 
 ## Dev Testing Flow
 1. Start backend: `docker compose -f docker-compose.dev.yml up -d`
-2. Apply migration: `docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/007_add_password_auth.sql`
+2. Apply migrations through 008: `docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/008_add_masked_contact.sql`
 3. Start services: api-gateway (9090), connection-server (9091), message-router
 4. `cd web-client && npm run dev`
 5. Open two tabs at http://localhost:3000
