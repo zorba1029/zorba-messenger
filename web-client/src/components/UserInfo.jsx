@@ -11,6 +11,8 @@ export default function UserInfo() {
   const disconnect = useWsStore(state => state.disconnect);
 
   const displayName = user?.display_name || user?.phone_number || 'User';
+  const nickname = user?.nickname;
+  const maskedIdentity = user?.phone_masked || user?.email_masked;
   const shortId = userId ? userId.slice(0, 8) : '';
 
   const handleCopyId = useCallback(() => {
@@ -32,6 +34,12 @@ export default function UserInfo() {
         </div>
         <div>
           <span className="text-sm font-medium text-gray-900">{displayName}</span>
+          {nickname && (
+            <div className="text-xs text-gray-500">@{nickname}</div>
+          )}
+          {maskedIdentity && (
+            <div className="text-xs text-gray-400">{maskedIdentity}</div>
+          )}
           <div className="flex items-center gap-1">
             <span className="text-xs text-gray-400">{shortId}...</span>
             <button

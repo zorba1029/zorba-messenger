@@ -144,6 +144,15 @@ export async function updateProfile(fields) {
   });
 }
 
+export async function getUserById(userId) {
+  return apiFetch(`/api/v1/users/${userId}`);
+}
+
+export async function searchUsers(query, limit = 10) {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  return apiFetch(`/api/v1/users/search?${params}`);
+}
+
 // --- Conversations ---
 
 export async function listConversations() {

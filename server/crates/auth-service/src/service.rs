@@ -277,8 +277,9 @@ impl AuthService {
         // Hash password
         let password_hash = password::hash_password(pwd)?;
 
-        // Hash email if provided
+        // Hash email if provided, and compute masked version
         let email_hash = email.map(db::hash_email);
+        let email_masked = email.map(db::mask_email);
 
         // Update user
         db::complete_registration(
@@ -288,6 +289,7 @@ impl AuthService {
             &password_hash,
             email_hash.as_deref(),
             display_name,
+            email_masked.as_deref(),
         )
         .await?;
 
