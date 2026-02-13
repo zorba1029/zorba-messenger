@@ -156,7 +156,13 @@ impl PresenceService {
                         continue;
                     }
                 }
-                if entry.value().try_send(envelope_bytes.clone()).is_err() {
+                if entry
+                    .value()
+                    .try_send(axum::extract::ws::Message::Binary(bytes::Bytes::from(
+                        envelope_bytes.clone(),
+                    )))
+                    .is_err()
+                {
                     debug!("Failed to forward presence update to {}", entry.key());
                 }
             }

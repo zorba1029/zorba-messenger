@@ -10,7 +10,7 @@ Production-scale messaging system on par with KakaoTalk/Telegram/WhatsApp. Desig
 - **User DB**: PostgreSQL
 - **Cache/Presence**: Redis 7.x (or Valkey)
 - **File Storage**: MinIO (dev) → S3 + CloudFront (prod)
-- **Web Client**: HTML + CSS + vanilla JS, protobuf.js for WebSocket frames
+- **Web Client**: React 19 + Vite 6 + Zustand 5 + Tailwind CSS 4, protobufjs for WebSocket frames
 - **Desktop Client**: Tauri v2 (Rust + WebView, reuses web-client UI)
 - **Android**: Kotlin + Coroutines + Jetpack Compose (standalone, no KMP)
 - **iOS**: Swift + SwiftUI (standalone, no KMP)
@@ -83,8 +83,8 @@ cd proto && buf generate
 docker compose -f docker-compose.dev.yml up -d
 
 # Web client
-cd web-client && python3 -m http.server 3000
-# Then open http://localhost:3000
+cd web-client && npm install && npm run proto:gen && npm run dev
+# Opens at http://localhost:3000 (Vite proxy handles CORS)
 
 # Desktop client (Tauri)
 cd desktop-client && cargo tauri dev
@@ -119,7 +119,7 @@ message Envelope {
 2. **Phase 2** (2w): Group chat + member management — **COMPLETE**
 3. **Phase 3** (2w): Edit/delete/reactions + server search — **COMPLETE**
 4. **Phase 4** (2w): Media transfer + push + call signaling — **COMPLETE**
-5. **Phase 5**: Web client (browser chat UI) + E2E infra smoke test
+5. **Phase 5**: Web client (React SPA) + E2E infra smoke test — **COMPLETE**
 6. **Phase 6**: Desktop client (Tauri v2) — reuse web-client UI
 7. **Phase 7**: Mobile apps — iOS (SwiftUI) + Android (Kotlin/Compose), separate codebases
 8. **Phase 8**: K8s deployment + load testing
