@@ -14,10 +14,17 @@ class WebSocketClient {
     this._maxReconnectDelay = 30000;
     this._manualDisconnect = false;
     this._token = null;
+    this._userId = null;
   }
 
-  connect(token) {
+  connect(token, userId) {
+    // Guard against double-connect
+    if (this._ws && (this._ws.readyState === WebSocket.CONNECTING || this._ws.readyState === WebSocket.OPEN)) {
+      return;
+    }
+
     this._token = token;
+    if (userId) this._userId = userId;
     this._manualDisconnect = false;
     this._reconnectDelay = 1000;
 
@@ -27,13 +34,15 @@ class WebSocketClient {
     this._ws = new WebSocket(wsUrl);
     this._ws.binaryType = 'arraybuffer';
 
-    this._ws.onopen = () => {
-      // Send JWT as plain text frame for auth (server expects this within 10s)
-      this._ws.send(token);
-      this._emit('connected');
+    const ws = this._ws; // Capture reference to avoid stale this._ws
+    ws.onopen = () => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(token);
+        this._emit('connected');
+      }
     };
 
-    this._ws.onmessage = (event) => {
+    ws.onmessage = (event) => {
       if (typeof event.data === 'string') {
         // Text frames are unexpected after auth; ignore or log
         return;
@@ -49,12 +58,12 @@ class WebSocketClient {
       }
     };
 
-    this._ws.onclose = () => {
+    ws.onclose = () => {
       this._emit('disconnected');
       this._scheduleReconnect();
     };
 
-    this._ws.onerror = (err) => {
+    ws.onerror = (err) => {
       this._emit('error', err);
     };
   }
@@ -88,6 +97,7 @@ class WebSocketClient {
       eventId,
       type: EventType.SEND,
       conversationId,
+      senderId: this._userId,
       timestamp: now,
       message: {
         messageId,
@@ -105,6 +115,7 @@ class WebSocketClient {
       eventId: generateEventId(),
       type: EventType.READ_RECEIPT,
       conversationId,
+      senderId: this._userId,
       timestamp: Date.now(),
       readReceipt: {
         messageId,
@@ -118,6 +129,7 @@ class WebSocketClient {
       eventId: generateEventId(),
       type: EventType.TYPING_START,
       conversationId,
+      senderId: this._userId,
       timestamp: Date.now(),
       typing: {
         conversationId,
@@ -132,6 +144,7 @@ class WebSocketClient {
       eventId: generateEventId(),
       type: EventType.TYPING_STOP,
       conversationId,
+      senderId: this._userId,
       timestamp: Date.now(),
       typing: {
         conversationId,

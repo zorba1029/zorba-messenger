@@ -3,8 +3,8 @@ let tokens = { access: null, refresh: null };
 export function setTokens(access, refresh) {
   tokens.access = access;
   tokens.refresh = refresh;
-  localStorage.setItem('zorba_access_token', access);
-  localStorage.setItem('zorba_refresh_token', refresh);
+  sessionStorage.setItem('zorba_access_token', access);
+  sessionStorage.setItem('zorba_refresh_token', refresh);
 }
 
 export function getAccessToken() {
@@ -12,8 +12,8 @@ export function getAccessToken() {
 }
 
 export function loadTokens() {
-  const access = localStorage.getItem('zorba_access_token');
-  const refresh = localStorage.getItem('zorba_refresh_token');
+  const access = sessionStorage.getItem('zorba_access_token');
+  const refresh = sessionStorage.getItem('zorba_refresh_token');
   if (access && refresh) {
     tokens.access = access;
     tokens.refresh = refresh;
@@ -25,8 +25,8 @@ export function loadTokens() {
 export function clearTokens() {
   tokens.access = null;
   tokens.refresh = null;
-  localStorage.removeItem('zorba_access_token');
-  localStorage.removeItem('zorba_refresh_token');
+  sessionStorage.removeItem('zorba_access_token');
+  sessionStorage.removeItem('zorba_refresh_token');
 }
 
 async function apiFetch(path, options = {}) {

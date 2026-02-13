@@ -40,7 +40,7 @@ export default function LoginScreen() {
       const profile = await api.getProfile();
       setUser(profile);
 
-      connect(result.access_token);
+      connect(result.access_token, result.user_id);
     } catch (err) {
       setError(err.message || 'Verification failed');
     } finally {

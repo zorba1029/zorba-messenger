@@ -11,8 +11,9 @@ use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::mpsc;
 use tracing::{error, info};
 
-/// WebSocket message sender handle
-pub type WsSender = mpsc::Sender<Vec<u8>>;
+/// WebSocket message sender handle — carries axum WS Message directly
+/// so that Ping/Pong frames are preserved (not wrapped in Binary)
+pub type WsSender = mpsc::Sender<axum::extract::ws::Message>;
 
 /// Shared server state
 #[derive(Clone)]

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useConversationStore } from '../stores/conversationStore.js';
 import { useWsStore } from '../stores/wsStore.js';
+import { useAuthStore } from '../stores/authStore.js';
 import { getAccessToken } from '../lib/api.js';
 import UserInfo from './UserInfo.jsx';
 import Sidebar from './Sidebar.jsx';
@@ -10,6 +11,7 @@ export default function MainLayout() {
   const fetchConversations = useConversationStore(state => state.fetchConversations);
   const isConnected = useWsStore(state => state.isConnected);
   const connect = useWsStore(state => state.connect);
+  const userId = useAuthStore(state => state.user?.id);
 
   useEffect(() => {
     fetchConversations();
@@ -18,11 +20,11 @@ export default function MainLayout() {
   useEffect(() => {
     if (!isConnected) {
       const token = getAccessToken();
-      if (token) {
-        connect(token);
+      if (token && userId) {
+        connect(token, userId);
       }
     }
-  }, [isConnected, connect]);
+  }, [isConnected, connect, userId]);
 
   return (
     <div className="flex flex-col h-screen">

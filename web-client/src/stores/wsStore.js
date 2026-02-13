@@ -6,8 +6,8 @@ import { useConversationStore } from './conversationStore.js';
 export const useWsStore = create((set, get) => ({
   isConnected: false,
 
-  connect: (token) => {
-    wsClient.connect(token);
+  connect: (token, userId) => {
+    wsClient.connect(token, userId);
     get().setupHandlers();
   },
 

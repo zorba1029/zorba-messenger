@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useMemo } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { useConversationStore } from '../stores/conversationStore.js';
 import { useMessageStore } from '../stores/messageStore.js';
@@ -7,11 +7,12 @@ import MessageBubble from './MessageBubble.jsx';
 import TypingIndicator from './TypingIndicator.jsx';
 import ChatInput from './ChatInput.jsx';
 
+const EMPTY = [];
+
 export default function ChatView() {
   const selectedConversationId = useConversationStore(state => state.selectedConversationId);
-  const messages = useMessageStore(state =>
-    state.messagesByConversation[selectedConversationId] || []
-  );
+  const messagesMap = useMessageStore(state => state.messagesByConversation);
+  const messages = messagesMap[selectedConversationId] || EMPTY;
   const fetchMessages = useMessageStore(state => state.fetchMessages);
   const userId = useAuthStore(state => state.user?.id);
   const listRef = useRef(null);

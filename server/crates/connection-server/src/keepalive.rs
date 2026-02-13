@@ -27,9 +27,8 @@ pub async fn run_keepalive(tx: WsSender, pong_received: Arc<AtomicBool>) {
         // Reset flag before sending new Ping
         pong_received.store(false, Ordering::Release);
 
-        // Send Ping frame
-        let ping_msg = Message::Ping(Bytes::new());
-        match tx.try_send(ping_msg.into_data().to_vec()) {
+        // Send proper WebSocket Ping frame (browser auto-responds with Pong)
+        match tx.try_send(Message::Ping(Bytes::new())) {
             Ok(()) => {
                 debug!("Sent ping");
             }

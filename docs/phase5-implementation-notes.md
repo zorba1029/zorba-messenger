@@ -74,7 +74,7 @@ Generates a single ES6 module from all `.proto` files. The generated file is git
 ## Key Implementation Details
 
 ### REST Client (`src/lib/api.js`)
-- Token storage in memory + `localStorage` for persistence
+- Token storage in memory + `sessionStorage` for per-tab isolation
 - `apiFetch()` helper injects `Authorization: Bearer` header
 - Auto-refresh on 401: calls `/api/v1/auth/refresh`, retries failed request once
 - All API endpoints wrapped as named exports (register, verify, getProfile, listConversations, createConversation, getMessages, createGroup, addGroupMembers)
@@ -84,6 +84,7 @@ Generates a single ES6 module from all `.proto` files. The generated file is git
 - Auth: sends JWT as first **Text** frame (server has 10-second timeout)
 - All subsequent frames: **Binary** protobuf Envelope messages
 - Event-emitter pattern: `on('SEND', cb)`, `on('ACK', cb)`, etc.
+- Stores `userId` on connect — includes `senderId` in all outgoing envelopes (required by message-router)
 - Auto-reconnect with exponential backoff: 1s -> 2s -> 4s -> ... -> 30s max
 - Helper methods: `sendTextMessage()`, `sendReadReceipt()`, `sendTypingStart()`, `sendTypingStop()`
 - Exported as singleton: `export const wsClient = new WebSocketClient()`
@@ -153,3 +154,10 @@ dist/assets/index-*.js    373 kB   (91.5 kB gzip)
 - `state.userId` selector in 4 components — authStore stores user as `{ user: { id } }`, fixed to `state.user?.id`
 - ChatInput event ID mismatch — pending message now uses IDs returned by `wsClient.sendTextMessage()` so ACKs correlate correctly
 - App.jsx `loadFromStorage()` is async — properly awaited before clearing loading state
+
+## Bugs Fixed During E2E Testing
+- **Missing `sender_id` in WS envelopes (critical)**: Web client never set `senderId` in outgoing protobuf envelopes. Message-router tried to parse empty string as UUID and silently dropped all messages. Fixed by storing `userId` on wsClient and including `senderId` in all send helpers.
+- **Infinite render loop in ChatView**: Zustand selector `state.messagesByConversation[id] || []` created a new array reference each render, triggering infinite re-renders. Fixed with module-level `const EMPTY = []`.
+- **WebSocket double-connect**: LoginScreen and MainLayout both called `connect()` before the first WS opened, creating orphaned connections. Fixed with guard in `connect()` and captured `ws` reference for event handlers.
+- **Shared tokens between tabs**: `localStorage` is shared across same-origin tabs, so both tabs used the same user identity. Switched to `sessionStorage` for per-tab token isolation.
+- **WebSocket keepalive sending Binary instead of Ping**: `keepalive.rs` extracted Ping data via `into_data()`, then the send task wrapped it in `Message::Binary`. Browser never received a proper Ping frame and never responded with Pong, causing connections to drop every 30s. Fixed by changing the WS channel from `Vec<u8>` to `axum::extract::ws::Message` so Ping frames are preserved.
