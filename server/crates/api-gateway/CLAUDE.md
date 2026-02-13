@@ -1,9 +1,10 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
-## Current Status: 95% — Phase 4 Complete
+## Current Status: 97% — Phase 5+ (Auth Enhancement)
 - `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, Kafka producer, PG pool, ScyllaDB session
 - Auth middleware validates JWT tokens and injects `UserId` into request extensions
-- User profile routes: `GET/PUT /api/v1/users/me` with PostgreSQL queries
+- User profile routes: `GET/PUT /api/v1/users/me` with nickname + registration_complete fields
+- Registration completion route: `POST /api/v1/auth/complete-registration` (protected, requires JWT)
 - Conversation routes: real ScyllaDB queries (list, create 1:1, message history with pagination)
 - Group routes: 10 endpoints (CRUD, members, roles, invites) via GroupService
 - Message action routes: edit, delete, add/remove reaction — publish to Kafka for async processing
@@ -16,8 +17,8 @@
 ### What Exists
 - `main.rs`: Full Axum server — connects PG + Redis + ScyllaDB + Kafka, creates all services
 - `state.rs`: `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, FutureProducer, PgPool, ScyllaDB Session
-- `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips auth paths, injects `UserId`
-- `routes/users.rs`: GET/PUT `/users/me` — PostgreSQL queries
+- `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips `/api/v1/auth/*` paths, injects `UserId`
+- `routes/users.rs`: GET/PUT `/users/me` (with nickname, registration_complete), POST `/auth/complete-registration` — PostgreSQL queries + AuthService
 - `routes/conversations.rs`: Real ScyllaDB-backed conversation CRUD + message history
 - `routes/groups.rs`: 10 group management endpoints via GroupService
 - `routes/messages.rs`: 4 message action endpoints (edit, delete, reaction add/remove) via Kafka
@@ -52,13 +53,15 @@ HTTP REST entry point for all non-realtime operations. Handles authentication, r
 ```
 # Auth (public)
 POST   /api/v1/auth/register                                → auth-service
-POST   /api/v1/auth/login                                   → auth-service
+POST   /api/v1/auth/login                                   → auth-service (email/nickname + password)
 POST   /api/v1/auth/verify                                  → auth-service
 POST   /api/v1/auth/refresh                                 → auth-service
+POST   /api/v1/auth/check-nickname                          → auth-service (nickname availability)
 
 # User (protected)
-GET    /api/v1/users/me                                     → user profile
+GET    /api/v1/users/me                                     → user profile (incl. nickname, registration_complete)
 PUT    /api/v1/users/me                                     → update profile
+POST   /api/v1/auth/complete-registration                   → set nickname + password + email (protected)
 
 # Conversations (protected)
 GET    /api/v1/conversations                                → list conversations (ScyllaDB)

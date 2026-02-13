@@ -6,14 +6,23 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
+/// Result of creating or getting a user, includes registration status
+pub struct CreateOrGetUserResult {
+    pub user: User,
+    pub registration_complete: bool,
+}
+
 /// Create a new user or return existing user by phone hash
-pub async fn create_or_get_user(pool: &PgPool, phone_number: &str) -> Result<User, AppError> {
+pub async fn create_or_get_user(
+    pool: &PgPool,
+    phone_number: &str,
+) -> Result<CreateOrGetUserResult, AppError> {
     let phone_hash = hash_phone(phone_number);
 
     // Try to find existing user
     let row = sqlx::query(
-        "SELECT id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at 
-         FROM users WHERE phone_hash = $1"
+        "SELECT id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at, registration_complete
+         FROM users WHERE phone_hash = $1",
     )
     .bind(&phone_hash)
     .fetch_optional(pool)
@@ -21,15 +30,19 @@ pub async fn create_or_get_user(pool: &PgPool, phone_number: &str) -> Result<Use
     .map_err(|e| AppError::Database(format!("failed to query user: {}", e)))?;
 
     if let Some(row) = row {
-        return Ok(User {
-            id: UserId(row.get("id")),
-            phone_hash: row.get("phone_hash"),
-            display_name: row.get("display_name"),
-            avatar_url: row.get("avatar_url"),
-            status_message: row.get("status_message"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
-            last_seen_at: row.get("last_seen_at"),
+        let registration_complete: bool = row.get("registration_complete");
+        return Ok(CreateOrGetUserResult {
+            user: User {
+                id: UserId(row.get("id")),
+                phone_hash: row.get("phone_hash"),
+                display_name: row.get("display_name"),
+                avatar_url: row.get("avatar_url"),
+                status_message: row.get("status_message"),
+                created_at: row.get("created_at"),
+                updated_at: row.get("updated_at"),
+                last_seen_at: row.get("last_seen_at"),
+            },
+            registration_complete,
         });
     }
 
@@ -38,7 +51,7 @@ pub async fn create_or_get_user(pool: &PgPool, phone_number: &str) -> Result<Use
     let row = sqlx::query(
         "INSERT INTO users (id, phone_hash, created_at, updated_at)
          VALUES ($1, $2, NOW(), NOW())
-         RETURNING id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at"
+         RETURNING id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at, registration_complete",
     )
     .bind(user_id.0)
     .bind(&phone_hash)
@@ -46,15 +59,19 @@ pub async fn create_or_get_user(pool: &PgPool, phone_number: &str) -> Result<Use
     .await
     .map_err(|e| AppError::Database(format!("failed to create user: {}", e)))?;
 
-    Ok(User {
-        id: UserId(row.get("id")),
-        phone_hash: row.get("phone_hash"),
-        display_name: row.get("display_name"),
-        avatar_url: row.get("avatar_url"),
-        status_message: row.get("status_message"),
-        created_at: row.get("created_at"),
-        updated_at: row.get("updated_at"),
-        last_seen_at: row.get("last_seen_at"),
+    let registration_complete: bool = row.get("registration_complete");
+    Ok(CreateOrGetUserResult {
+        user: User {
+            id: UserId(row.get("id")),
+            phone_hash: row.get("phone_hash"),
+            display_name: row.get("display_name"),
+            avatar_url: row.get("avatar_url"),
+            status_message: row.get("status_message"),
+            created_at: row.get("created_at"),
+            updated_at: row.get("updated_at"),
+            last_seen_at: row.get("last_seen_at"),
+        },
+        registration_complete,
     })
 }
 
@@ -166,6 +183,144 @@ pub async fn validate_and_rotate_refresh_token(
     Ok((UserId(row.get("user_id")), row.get("device_id")))
 }
 
+/// Hash an email address with SHA-256 (normalized: lowercase + trimmed)
+pub fn hash_email(email: &str) -> String {
+    let normalized = email.trim().to_lowercase();
+    let mut hasher = Sha256::new();
+    hasher.update(normalized.as_bytes());
+    let result = hasher.finalize();
+    format!("{:x}", result)
+}
+
+/// Complete registration: set nickname, password hash, and optionally email hash + display name
+pub async fn complete_registration(
+    pool: &PgPool,
+    user_id: UserId,
+    nickname: &str,
+    password_hash: &str,
+    email_hash: Option<&str>,
+    display_name: Option<&str>,
+) -> Result<(), AppError> {
+    let effective_display_name = display_name.unwrap_or(nickname);
+
+    let result = sqlx::query(
+        "UPDATE users SET
+            nickname = $2,
+            password_hash = $3,
+            email_hash = $4,
+            display_name = $5,
+            registration_complete = TRUE,
+            updated_at = NOW()
+         WHERE id = $1 AND registration_complete = FALSE",
+    )
+    .bind(user_id.0)
+    .bind(nickname)
+    .bind(password_hash)
+    .bind(email_hash)
+    .bind(effective_display_name)
+    .execute(pool)
+    .await;
+
+    match result {
+        Ok(r) => {
+            if r.rows_affected() == 0 {
+                return Err(AppError::Conflict(
+                    "registration already completed".to_string(),
+                ));
+            }
+            Ok(())
+        }
+        Err(e) => {
+            let err_str = e.to_string();
+            if err_str.contains("idx_users_nickname") || err_str.contains("users_nickname_key") {
+                return Err(AppError::Conflict("nickname already taken".to_string()));
+            }
+            if err_str.contains("idx_users_email_hash") || err_str.contains("users_email_hash_key")
+            {
+                return Err(AppError::Conflict("email already registered".to_string()));
+            }
+            Err(AppError::Database(format!(
+                "failed to complete registration: {}",
+                e
+            )))
+        }
+    }
+}
+
+/// Find a user by email hash (for email login)
+pub async fn find_user_by_email_hash(
+    pool: &PgPool,
+    email_hash: &str,
+) -> Result<Option<User>, AppError> {
+    let row = sqlx::query(
+        "SELECT id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at
+         FROM users WHERE email_hash = $1 AND registration_complete = TRUE",
+    )
+    .bind(email_hash)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| AppError::Database(format!("failed to query user by email: {}", e)))?;
+
+    Ok(row.map(|r| User {
+        id: UserId(r.get("id")),
+        phone_hash: r.get("phone_hash"),
+        display_name: r.get("display_name"),
+        avatar_url: r.get("avatar_url"),
+        status_message: r.get("status_message"),
+        created_at: r.get("created_at"),
+        updated_at: r.get("updated_at"),
+        last_seen_at: r.get("last_seen_at"),
+    }))
+}
+
+/// Find a user by nickname (for nickname login)
+pub async fn find_user_by_nickname(
+    pool: &PgPool,
+    nickname: &str,
+) -> Result<Option<User>, AppError> {
+    let row = sqlx::query(
+        "SELECT id, phone_hash, display_name, avatar_url, status_message, created_at, updated_at, last_seen_at
+         FROM users WHERE nickname = $1 AND registration_complete = TRUE",
+    )
+    .bind(nickname)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| AppError::Database(format!("failed to query user by nickname: {}", e)))?;
+
+    Ok(row.map(|r| User {
+        id: UserId(r.get("id")),
+        phone_hash: r.get("phone_hash"),
+        display_name: r.get("display_name"),
+        avatar_url: r.get("avatar_url"),
+        status_message: r.get("status_message"),
+        created_at: r.get("created_at"),
+        updated_at: r.get("updated_at"),
+        last_seen_at: r.get("last_seen_at"),
+    }))
+}
+
+/// Get password hash for a user (for login verification)
+pub async fn get_password_hash(pool: &PgPool, user_id: UserId) -> Result<Option<String>, AppError> {
+    let row = sqlx::query("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user_id.0)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| AppError::Database(format!("failed to get password hash: {}", e)))?;
+
+    Ok(row.and_then(|r| r.get("password_hash")))
+}
+
+/// Check if a nickname is available
+pub async fn is_nickname_available(pool: &PgPool, nickname: &str) -> Result<bool, AppError> {
+    let row = sqlx::query("SELECT 1 FROM users WHERE nickname = $1")
+        .bind(nickname)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| AppError::Database(format!("failed to check nickname: {}", e)))?;
+
+    Ok(row.is_none())
+}
+
 /// Hash phone number with SHA-256
 fn hash_phone(phone_number: &str) -> String {
     let mut hasher = Sha256::new();
@@ -198,5 +353,20 @@ mod tests {
         let token = "some-refresh-token";
         let hash = hash_token(token);
         assert_eq!(hash.len(), 64);
+    }
+
+    #[test]
+    fn test_hash_email_normalization() {
+        let hash1 = hash_email("Alice@Example.com");
+        let hash2 = hash_email("alice@example.com");
+        let hash3 = hash_email("  alice@example.com  ");
+        assert_eq!(hash1, hash2);
+        assert_eq!(hash2, hash3);
+    }
+
+    #[test]
+    fn test_hash_email_length() {
+        let hash = hash_email("test@example.com");
+        assert_eq!(hash.len(), 64); // SHA-256 = 64 hex chars
     }
 }

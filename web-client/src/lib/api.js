@@ -100,6 +100,37 @@ export async function refreshTokens() {
   }
 }
 
+export async function login(identifier, password, deviceName, platform) {
+  return apiFetch('/api/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      identifier,
+      password,
+      device_name: deviceName || 'web-browser',
+      platform: platform || 'web',
+    }),
+  });
+}
+
+export async function completeRegistration(nickname, password, email, displayName) {
+  return apiFetch('/api/v1/auth/complete-registration', {
+    method: 'POST',
+    body: JSON.stringify({
+      nickname,
+      password,
+      ...(email ? { email } : {}),
+      ...(displayName ? { display_name: displayName } : {}),
+    }),
+  });
+}
+
+export async function checkNickname(nickname) {
+  return apiFetch('/api/v1/auth/check-nickname', {
+    method: 'POST',
+    body: JSON.stringify({ nickname }),
+  });
+}
+
 // --- User Profile ---
 
 export async function getProfile() {

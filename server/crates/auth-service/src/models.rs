@@ -37,6 +37,7 @@ pub struct VerifyResponse {
     pub user_id: UserId,
     pub device_id: Uuid,
     pub expires_in: i64,
+    pub registration_complete: bool,
 }
 
 /// Request to refresh access token
@@ -76,4 +77,47 @@ pub struct Device {
     pub push_token: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub last_active_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Request to login with email/nickname + password
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoginRequest {
+    pub identifier: String,
+    pub password: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+}
+
+/// Request to complete registration after OTP verification
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompleteRegistrationRequest {
+    pub nickname: String,
+    pub password: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+/// Response after completing registration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompleteRegistrationResponse {
+    pub user_id: UserId,
+    pub nickname: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+/// Request to check nickname availability
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckNicknameRequest {
+    pub nickname: String,
+}
+
+/// Response for nickname availability check
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckNicknameResponse {
+    pub available: bool,
 }

@@ -2,8 +2,8 @@
 
 use crate::{
     models::{
-        RefreshRequest, RefreshResponse, RegisterRequest, RegisterResponse, VerifyRequest,
-        VerifyResponse,
+        CheckNicknameRequest, CheckNicknameResponse, LoginRequest, RefreshRequest, RefreshResponse,
+        RegisterRequest, RegisterResponse, VerifyRequest, VerifyResponse,
     },
     service::AuthService,
 };
@@ -11,12 +11,14 @@ use axum::{extract::State, routing::post, Json, Router};
 use messenger_common::AppError;
 use std::sync::Arc;
 
-/// Create authentication routes
+/// Create authentication routes (public, no JWT required)
 pub fn auth_routes(service: Arc<AuthService>) -> Router {
     Router::new()
         .route("/auth/register", post(register))
         .route("/auth/verify", post(verify))
         .route("/auth/refresh", post(refresh))
+        .route("/auth/login", post(login))
+        .route("/auth/check-nickname", post(check_nickname))
         .with_state(service)
 }
 
@@ -52,5 +54,30 @@ async fn refresh(
     Json(req): Json<RefreshRequest>,
 ) -> Result<Json<RefreshResponse>, AppError> {
     let response = service.refresh(&req.refresh_token).await?;
+    Ok(Json(response))
+}
+
+/// POST /auth/login - Login with email/nickname + password
+async fn login(
+    State(service): State<Arc<AuthService>>,
+    Json(req): Json<LoginRequest>,
+) -> Result<Json<VerifyResponse>, AppError> {
+    let response = service
+        .login(
+            &req.identifier,
+            &req.password,
+            req.device_name,
+            req.platform,
+        )
+        .await?;
+    Ok(Json(response))
+}
+
+/// POST /auth/check-nickname - Check nickname availability
+async fn check_nickname(
+    State(service): State<Arc<AuthService>>,
+    Json(req): Json<CheckNicknameRequest>,
+) -> Result<Json<CheckNicknameResponse>, AppError> {
+    let response = service.check_nickname(&req.nickname).await?;
     Ok(Json(response))
 }

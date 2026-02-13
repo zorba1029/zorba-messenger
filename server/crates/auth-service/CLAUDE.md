@@ -1,39 +1,67 @@
 # server/crates/auth-service/ — Authentication & User Management
 
-## Current Status: 95% — All P1 Fixed
+## Current Status: 100% — Phone+OTP + Email/Nickname+Password Login
 - OTP generation, storage in Redis, and verification works
 - **Timing-safe OTP comparison** using `subtle::ConstantTimeEq` with length guard
 - JWT token creation and validation works (EdDSA / Ed25519)
 - Ed25519 key derived via HKDF-SHA256 (salt: `messenger-ed25519-jwt`, info: `jwt-signing-key`)
 - Access token TTL defaults to 900s (15 min)
-- SQL migration files at `server/migrations/pg/` (001-004)
+- **Password login**: email/nickname + password via Argon2id (OWASP 2024 params)
+- **Registration completion**: nickname + password + optional email after OTP verification
+- **Nickname availability check**: real-time validation endpoint
+- **Rate limiting**: 10 failed login attempts per hour per identifier (Redis)
+- SQL migration files at `server/migrations/pg/` (001-007)
 - No `contact_hashes` implementation yet (P2)
 - Library crate (no `main.rs`) — used as dependency by api-gateway and connection-server
+- **21 unit tests** (OTP, JWT, password hash/verify, nickname validation, email hash)
 
 ### What Exists
-- `lib.rs`: AuthService struct with PostgreSQL pool + Redis + JWT keys
+- `lib.rs`: Module declarations, re-exports AuthService
 - `otp.rs`: OTP generation (6-digit), Redis storage with TTL, constant-time verification
 - `jwt.rs`: EdDSA token creation/validation, Claims struct, HKDF key derivation
-- `routes.rs`: register, verify, refresh handlers (Axum handlers with State)
-- `models.rs`: User, Device, RefreshToken structs
+- `password.rs`: Argon2id hash/verify (m=19456, t=2, p=1), password validation (8-128 chars), nickname validation (3-30, lowercase+digits+underscore), timing-safe dummy verify
+- `routes.rs`: register, verify, refresh, login, check-nickname handlers (Axum handlers with State)
+- `models.rs`: User, Device, VerifyResponse (with registration_complete), LoginRequest, CompleteRegistrationRequest/Response, CheckNicknameRequest/Response
+- `db.rs`: User CRUD, device upsert, refresh token rotation, email/nickname lookup, complete_registration, nickname availability check
+- `service.rs`: AuthService with register, verify, refresh, login, complete_registration, check_nickname methods
 
 ## Purpose
-Phone-number-based OTP authentication, JWT token management, user profile CRUD. Uses PostgreSQL.
+Multi-method authentication (phone+OTP, email+password, nickname+password), JWT token management, user registration, profile CRUD. Uses PostgreSQL + Redis.
 
-## Auth Flow
+## Auth Flows
 ```
+# Flow 1: Phone + OTP (primary registration method)
 1. POST /auth/register { phone_number }
-   → Generate 6-digit OTP → Send via SMS (Twilio/mock in dev)
-   → Store OTP in Redis with 5min TTL
+   → Generate 6-digit OTP → Store in Redis with 5min TTL
+   → In dev, OTP is always "123456"
 
 2. POST /auth/verify { phone_number, otp_code }
    → Validate OTP from Redis
    → Create user in PostgreSQL (if new) or find existing
-   → Return { access_token (15min), refresh_token (30d) }
+   → Return { access_token, refresh_token, registration_complete }
 
-3. POST /auth/refresh { refresh_token }
-   → Validate refresh token
-   → Issue new access_token + refresh_token (rotation)
+3. POST /auth/complete-registration { nickname, password, email?, display_name? }
+   → (Protected, requires JWT from step 2)
+   → Validate nickname (3-30 chars, lowercase+digits+underscore)
+   → Hash password with Argon2id, hash email with SHA-256
+   → Set registration_complete = TRUE
+
+# Flow 2: Email/Nickname + Password (returning users)
+1. POST /auth/login { identifier, password }
+   → Detect email vs nickname by '@' presence
+   → Lookup user by email_hash or nickname
+   → Verify password with Argon2id (timing-safe dummy on miss)
+   → Rate limit: 10 attempts/hour per identifier (Redis)
+   → Return { access_token, refresh_token }
+
+# Flow 3: Check Nickname
+POST /auth/check-nickname { nickname }
+   → Validate format + check availability
+   → Return { available: bool }
+
+# Token Refresh (all flows)
+POST /auth/refresh { refresh_token }
+   → Validate + rotate refresh token → Issue new token pair
 ```
 
 ## JWT Structure
@@ -52,14 +80,18 @@ Phone-number-based OTP authentication, JWT token management, user profile CRUD. 
 ## PostgreSQL Schema
 ```sql
 CREATE TABLE users (
-    id          UUID PRIMARY KEY,  -- UUIDv7
-    phone_hash  VARCHAR(64) NOT NULL UNIQUE,  -- SHA-256(phone) for lookup
-    display_name VARCHAR(100),
-    avatar_url   TEXT,
-    status_message VARCHAR(200),
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_seen_at TIMESTAMPTZ
+    id                    UUID PRIMARY KEY,  -- UUIDv7
+    phone_hash            VARCHAR(64) NOT NULL UNIQUE,  -- SHA-256(phone)
+    display_name          VARCHAR(100),
+    avatar_url            TEXT,
+    status_message        VARCHAR(200),
+    email_hash            VARCHAR(64) UNIQUE,     -- SHA-256(lowercase email), nullable
+    password_hash         TEXT,                     -- Argon2id PHC string, nullable
+    nickname              VARCHAR(30) UNIQUE,       -- login identifier, nullable
+    registration_complete BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at          TIMESTAMPTZ
 );
 
 CREATE TABLE devices (
@@ -82,13 +114,26 @@ CREATE TABLE refresh_tokens (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Contact sync: hash-based lookup
 CREATE TABLE contact_hashes (
     phone_hash  VARCHAR(64) NOT NULL,
     user_id     UUID NOT NULL REFERENCES users(id),
     PRIMARY KEY (phone_hash)
 );
 ```
+
+## Password Security
+- **Argon2id** with OWASP 2024 params: m=19456 KiB, t=2 iterations, p=1 parallelism
+- **Timing-safe login**: dummy Argon2id verify on user-not-found to prevent enumeration
+- **Email stored as SHA-256 hash** — server never stores raw email addresses
+- **Password hash never returned** in any API response
+- **Rate limiting**: 10 failed login attempts per hour per identifier (Redis key: `login_attempts:{identifier}`)
+
+## Nickname Rules
+- 3-30 characters
+- Lowercase letters, digits, underscores only (`[a-z0-9_]`)
+- Cannot start or end with underscore
+- Must be unique (PostgreSQL UNIQUE constraint)
+- Separate from `display_name` (freeform, shown in UI)
 
 ## Contact Sync
 Client hashes all contacts (SHA-256(phone_number)) → sends batch to server.
@@ -104,13 +149,18 @@ sqlx = { workspace = true }
 redis = { workspace = true }
 jsonwebtoken = "9"
 ed25519-dalek = "2"
-argon2 = "0.5"   # for refresh token hashing
+argon2 = "0.5"   # password hashing (Argon2id)
 sha2 = "0.10"
 rand = "0.8"
+subtle = "2"     # constant-time comparison
+chrono = "0.4"
 ```
 
 ## IMPORTANT
 - Phone numbers are NEVER stored in plain text — only SHA-256 hash
+- Email addresses are NEVER stored in plain text — only SHA-256 hash
 - Refresh tokens use rotation: old token invalidated when new one issued
 - Rate limit OTP requests: max 5 per phone per hour
+- Rate limit login attempts: max 10 per identifier per hour
 - In dev, OTP is always "123456" (no SMS send)
+- `registration_complete` gates app access — users must set nickname + password after first OTP verify

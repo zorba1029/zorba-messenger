@@ -4,6 +4,7 @@ pub mod db;
 pub mod jwt;
 pub mod models;
 pub mod otp;
+pub mod password;
 pub mod routes;
 pub mod service;
 

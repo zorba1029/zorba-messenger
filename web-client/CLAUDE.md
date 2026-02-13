@@ -1,7 +1,8 @@
 # web-client/ — Browser Chat Client
 
-## Current Status: Phase 5 MVP — Implemented
+## Current Status: Phase 5 MVP — Implemented + Auth Enhancement
 React SPA with Vite, Tailwind CSS 4, Zustand state management, protobufjs for WebSocket binary frames.
+Dual login modes: phone+OTP and email/nickname+password. Registration completion with nickname, password, email.
 
 ## Tech Stack
 - **Build**: Vite 6
@@ -31,16 +32,16 @@ web-client/
 │   ├── App.jsx                 ← Auth gate (LoginScreen vs MainLayout)
 │   ├── index.css               ← @import "tailwindcss"
 │   ├── lib/
-│   │   ├── api.js              ← REST client (fetch + JWT + auto-refresh)
+│   │   ├── api.js              ← REST client (fetch + JWT + auto-refresh + login/registration APIs)
 │   │   ├── ws.js               ← WebSocket client (binary protobuf frames)
 │   │   └── proto.js            ← Protobuf encode/decode helpers
 │   ├── stores/
-│   │   ├── authStore.js        ← Auth state (tokens, user profile)
+│   │   ├── authStore.js        ← Auth state (tokens, user profile, needsRegistration)
 │   │   ├── conversationStore.js← Conversation list + selection
 │   │   ├── messageStore.js     ← Messages per conversation + status
 │   │   └── wsStore.js          ← WebSocket connection + event handlers
 │   ├── components/
-│   │   ├── LoginScreen.jsx     ← Phone + OTP two-step auth
+│   │   ├── LoginScreen.jsx     ← Multi-mode auth: phone+OTP, password login, registration completion
 │   │   ├── MainLayout.jsx      ← Sidebar + ChatView split
 │   │   ├── UserInfo.jsx        ← Header bar (name, ID, connection, logout)
 │   │   ├── Sidebar.jsx         ← Conversation list + New Chat/Group buttons
@@ -67,8 +68,37 @@ All requests go through `localhost:3000`:
 3. All subsequent messages: **Binary** frames with Protobuf Envelope
 4. Auto-reconnect with exponential backoff (1s → 30s max)
 
+## Authentication Flows
+
+### Phone + OTP (registration & returning users)
+```
+Phone input → Send OTP → Verify OTP
+  → If new user (registration_complete=false): show Complete Registration form
+  → If returning user (registration_complete=true): go to app
+```
+
+### Email/Nickname + Password (returning users only)
+```
+Identifier + Password input → Login → Go to app
+```
+
+### Complete Registration Form (after first OTP verify)
+- Nickname input with real-time availability check (debounced 500ms, validates format locally)
+- Password + confirm password (min 8 chars)
+- Email (optional, for login)
+- Display name (optional, defaults to nickname)
+
+### LoginScreen Steps
+- `phone` — Phone number input (default)
+- `otp` — OTP verification code
+- `password-login` — Email/nickname + password
+- `complete-registration` — Nickname + password + email setup
+
 ## Features Implemented
-- Phone + OTP auth flow (dev OTP: `123456`)
+- **Dual login modes**: phone+OTP and email/nickname+password
+- **Registration completion**: nickname, password, optional email after first OTP
+- **Real-time nickname availability** check with debounce (500ms)
+- **Password visibility toggle** (eye/eye-off icon)
 - JWT token storage + auto-refresh on 401
 - Conversation list (1:1 + group)
 - Real-time messaging via WebSocket (binary protobuf)
@@ -80,11 +110,35 @@ All requests go through `localhost:3000`:
 - Copy user ID to clipboard (for sharing between test tabs)
 - Load earlier messages (pagination via sequence numbers)
 
+## API Functions (api.js)
+```javascript
+// Auth (public)
+register(phoneNumber)                              // POST /auth/register
+verify(phoneNumber, otpCode, deviceName, platform)  // POST /auth/verify
+login(identifier, password, deviceName, platform)   // POST /auth/login
+completeRegistration(nickname, password, email?, displayName?)  // POST /auth/complete-registration
+checkNickname(nickname)                            // POST /auth/check-nickname
+refreshTokens()                                    // POST /auth/refresh
+
+// User profile (protected)
+getProfile()                                       // GET /users/me
+updateProfile(fields)                              // PUT /users/me
+
+// Conversations + Groups (protected)
+listConversations()                                // GET /conversations
+createConversation(recipientId)                    // POST /conversations
+getMessages(conversationId, beforeSeq, limit)      // GET /conversations/:id/messages
+createGroup(name, description)                     // POST /groups
+addGroupMembers(groupId, userIds)                  // POST /groups/:id/members
+```
+
 ## Dev Testing Flow
 1. Start backend: `docker compose -f docker-compose.dev.yml up -d`
-2. Start services: api-gateway (8080), connection-server (8081), message-router
-3. `cd web-client && npm run dev`
-4. Open two tabs at http://localhost:3000
-5. Register with different phone numbers, verify with OTP `123456`
-6. Copy user ID from one tab, create conversation in the other
-7. Send messages — should appear in real-time via WebSocket
+2. Apply migration: `docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/007_add_password_auth.sql`
+3. Start services: api-gateway (8080), connection-server (8081), message-router
+4. `cd web-client && npm run dev`
+5. Open two tabs at http://localhost:3000
+6. **Register**: Phone → OTP (123456) → Set nickname + password + email → App loads
+7. **Password login**: Log out → Sign in with nickname/email + password → App loads
+8. **Returning phone user**: Log out → Phone → OTP → App loads (skips registration)
+9. Send messages between tabs — should appear in real-time via WebSocket
