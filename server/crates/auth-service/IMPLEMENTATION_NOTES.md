@@ -13,12 +13,13 @@
 
 ### Phase 5+: Email/Nickname + Password Login
 - **password.rs** (NEW): Argon2id hash/verify (OWASP 2024 params: m=19456, t=2, p=1), password validation (8-128 chars), nickname validation (3-30, lowercase+digits+underscore, no leading/trailing underscore), timing-safe dummy verify for user enumeration prevention. 12 tests
-- **db.rs** (MODIFIED): Added `hash_email()` (SHA-256 normalized), `complete_registration()`, `find_user_by_email_hash()`, `find_user_by_nickname()`, `get_password_hash()`, `is_nickname_available()`. Modified `create_or_get_user` to return `CreateOrGetUserResult` with `registration_complete` flag. 2 new tests (email hash normalization)
+- **db.rs** (MODIFIED): Added `hash_email()` (SHA-256 normalized), `complete_registration()` (with email_masked), `find_user_by_email_hash()`, `find_user_by_nickname()`, `get_password_hash()`, `is_nickname_available()`, `mask_phone()`, `mask_email()`. Modified `create_or_get_user` to return `CreateOrGetUserResult` with `registration_complete` flag + stores phone_masked. 4 new tests (email hash normalization x2, mask_phone, mask_email)
 - **models.rs** (MODIFIED): Added `registration_complete: bool` to `VerifyResponse`. New types: `LoginRequest`, `CompleteRegistrationRequest`, `CompleteRegistrationResponse`, `CheckNicknameRequest`, `CheckNicknameResponse`
 - **service.rs** (MODIFIED): Added `login()` (email/nickname detection by '@', rate limiting via Redis, timing-safe Argon2 verify), `complete_registration()`, `check_nickname()`. Modified `verify()` to return `registration_complete`
 - **routes.rs** (MODIFIED): New public routes `POST /auth/login`, `POST /auth/check-nickname`
-- **Migration**: `server/migrations/pg/007_add_password_auth.sql` — adds email_hash, password_hash, nickname, registration_complete columns to users table with partial unique indexes
-- 21 unit tests total (9 original + 12 new password/nickname tests)
+- **Migration 007**: `server/migrations/pg/007_add_password_auth.sql` — adds email_hash, password_hash, nickname, registration_complete columns to users table with partial unique indexes
+- **Migration 008**: `server/migrations/pg/008_add_masked_contact.sql` — adds phone_masked, email_masked columns to users table for display-safe identity
+- 23 unit tests total (9 original + 12 password/nickname + 2 phone/email masking)
 
 ## Design Decisions
 - Phone numbers stored as SHA-256 hash only (never plain text)
@@ -52,7 +53,7 @@ POST /auth/check-nickname { nickname } → { available: bool }
 - [x] P0: Ed25519 key derivation — HKDF-SHA256 with proper salt and info parameters
 - [x] P0: Access token TTL — default 900s (15 min)
 - [x] P1: OTP timing-safe comparison — `subtle::ConstantTimeEq` with length guard
-- [x] P1: SQL migrations through 007
+- [x] P1: SQL migrations through 008 (007 password auth + 008 masked contact)
 - [x] P1: Argon2id password hashing with OWASP 2024 recommended parameters
 - [x] P1: User enumeration prevention via timing-safe dummy verify
 
@@ -63,8 +64,8 @@ POST /auth/check-nickname { nickname } → { available: bool }
 - [ ] P2: SMS provider integration (Twilio or equivalent) for production OTP delivery
 
 ## Test Coverage
-- 21 tests:
+- 23 tests:
   - jwt.rs: 4 tests (token creation, validation, expiry, claims extraction)
   - otp.rs: 3 tests (generation, dev mode, rate limiting logic)
-  - db.rs: 4 tests (user creation, device upsert, email hash normalization x2)
+  - db.rs: 4 tests (user creation, device upsert, email hash normalization x2, mask_phone, mask_email)
   - password.rs: 12 tests (hash/verify, password validation, nickname validation, dummy verify)

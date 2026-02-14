@@ -43,6 +43,7 @@
 - [x] P2: DELETE handling implemented (Phase 3) — delete-for-everyone (soft delete + broadcast) and delete-for-me (add to deleted_for set)
 - [x] P2: REACTION handling implemented (Phase 3) — add/remove emoji reactions via read-modify-write, membership validation, broadcast
 - [x] CALL_SIGNAL handling implemented (Phase 4) — relay to target_user_id, ephemeral (no persistence)
+- [x] Block enforcement implemented (v0.5.0) — SEND handler checks `SISMEMBER blocked_by:{recipient} sender_id` before routing; blocked messages silently skipped (sender still gets ACK)
 
 ## Remaining TODOs
 - [ ] P1: SYNC_REQUEST/SYNC_RESPONSE for delta sync — clear TODO in router.rs with implementation notes (query messages WHERE sequence_num > last_sequence, batch into SYNC_RESPONSE, deliver to requester)
