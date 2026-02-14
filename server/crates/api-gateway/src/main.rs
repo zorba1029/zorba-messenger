@@ -69,7 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let group_service = Arc::new(messenger_group_service::GroupService::new(
         pg_pool.clone(),
         scylla.clone(),
-        redis,
+        redis.clone(),
     ));
 
     // Initialize search service
@@ -125,6 +125,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         kafka_producer,
         pg_pool: pg_pool.clone(),
         scylla,
+        redis,
+        encryption_key,
         config: config.clone(),
     };
 
@@ -132,6 +134,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let protected_routes = Router::new()
         .merge(routes::users::user_routes())
         .merge(routes::conversations::conversation_routes())
+        .merge(routes::conversation_settings::conversation_settings_routes())
+        .merge(routes::contacts::contact_routes())
         .merge(routes::groups::group_routes())
         .merge(routes::messages::message_action_routes())
         .merge(routes::search::search_routes())

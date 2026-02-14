@@ -1,6 +1,6 @@
 # server/crates/message-router/ — Message Routing & Persistence
 
-## Current Status: 97% — Phase 4 Complete
+## Current Status: 98% — Phase 4 + Block Enforcement
 - Kafka consumer reads from `messages.inbound`, persists to ScyllaDB — works
 - Recipient resolution queries `conversation_members` table and routes to each member
 - **SEND**: validates conversation + membership, assigns sequence, encrypts, persists, routes
@@ -15,7 +15,7 @@
 
 ### What Exists
 - `main.rs`: Kafka consumer loop setup
-- `router.rs`: Message dispatching — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, REACTION, CALL_SIGNAL, SYNC_REQUEST
+- `router.rs`: Message dispatching — SEND, ACK, DELIVERY_ACK, READ_RECEIPT, EDIT, DELETE, REACTION, CALL_SIGNAL, SYNC_REQUEST. Block enforcement: SEND handler checks Redis SISMEMBER blocked_by:{recipient} sender_id before routing, silently skips delivery to users who blocked the sender
 - `persistence.rs`: ScyllaDB writes + queries (persist, get_members, validate, update_last_read_seq, get_sequence_by_message_id, get_message_sender, get_message_timestamp, update_message_content, soft_delete, delete_for_user, add/remove_reaction)
 - `routing.rs`: Kafka produce to `messages.outbound.{server_id}` per recipient
 - `sequence.rs`: Atomic sequence number assignment via Redis INCR
@@ -117,6 +117,10 @@ CREATE TABLE user_conversations (
     PRIMARY KEY (user_id, last_message_at, conversation_id)
 ) WITH CLUSTERING ORDER BY (last_message_at DESC);
 ```
+
+## Redis Keys
+- `conversation:{conv_id}:seq` — atomic sequence counter per conversation
+- `blocked_by:{user_id}` — SET of user IDs who blocked this user, used for O(1) block check via SISMEMBER
 
 ## Sequence Number Assignment
 ```rust

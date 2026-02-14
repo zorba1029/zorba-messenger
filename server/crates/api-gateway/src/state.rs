@@ -21,5 +21,7 @@ pub struct AppState {
     pub kafka_producer: Arc<FutureProducer>,
     pub pg_pool: sqlx::PgPool,
     pub scylla: Arc<scylla::Session>,
+    pub redis: redis::aio::ConnectionManager,
+    pub encryption_key: [u8; 32],
     pub config: AppConfig,
 }

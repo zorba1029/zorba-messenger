@@ -10,7 +10,7 @@ Production-scale messaging system on par with KakaoTalk/Telegram/WhatsApp. Desig
 - **User DB**: PostgreSQL
 - **Cache/Presence**: Redis 7.x (or Valkey)
 - **File Storage**: MinIO (dev) → S3 + CloudFront (prod)
-- **Web Client**: React 19 + Vite 6 + Zustand 5 + Tailwind CSS 4, protobufjs for WebSocket frames
+- **Web Client**: React 19 + TypeScript + Vite 6 + Zustand 5 + Tailwind CSS 4, protobufjs for WebSocket frames
 - **Desktop Client**: Tauri v2 (Rust + WebView, reuses web-client UI)
 - **Android**: Kotlin + Coroutines + Jetpack Compose (standalone, no KMP)
 - **iOS**: Swift + SwiftUI (standalone, no KMP)
@@ -55,7 +55,7 @@ messenger/
 │   ├── crates/auth-service/
 │   ├── crates/push-service/
 │   └── crates/search-service/
-├── web-client/            ← Browser chat client (HTML + JS + WebSocket)
+├── web-client/            ← Browser chat client (TypeScript + React + WebSocket)
 ├── desktop-client/        ← Tauri v2 desktop app (macOS/Windows/Linux)
 ├── mobile/
 │   ├── android/           ← Kotlin + Jetpack Compose (standalone)
@@ -143,14 +143,19 @@ Media upload via presigned URLs, push notification device management (dev mode),
 - **Auth**: Phone+OTP + email/nickname+password login, JWT via Ed25519 with HKDF key derivation, timing-safe OTP, Argon2id password hashing, registration completion flow, phone/email masking — 23 tests
 - **Connection server**: JWT auth on WS connect, bounded channels (1000), ping/pong keepalive
 - **Message router**: SEND/ACK/DELIVERY_ACK/READ_RECEIPT/EDIT/DELETE/REACTION/CALL_SIGNAL handlers with validation, 8 persistence methods. CALL_SIGNAL is ephemeral (no persistence, relay only)
-- **API Gateway**: JWT auth middleware, user profile (with nickname, registration_complete, phone_masked, email_masked), user lookup by ID, user search by nickname prefix, group CRUD (10 endpoints), conversation routes with participant enrichment (ScyllaDB + PG batch fetch), message actions (4 endpoints via Kafka), search endpoint, 3 media routes, 3 device routes, complete-registration route. AppState includes AuthService, MediaService, PushService, StorageService
+- **API Gateway**: JWT auth middleware, user profile (with nickname, registration_complete, phone_masked, email_masked), user lookup by ID, user search by nickname prefix, group CRUD (10 endpoints), conversation routes with participant enrichment (ScyllaDB + PG batch fetch), conversation settings routes (pin/mute/archive/read), DELETE /conversations/{id} with real-time Kafka notification to other members via GROUP_EVENT, contact CRUD + block, user settings GET/PUT, message actions (4 endpoints via Kafka), search endpoint, 3 media routes, 3 device routes, complete-registration route. AppState includes AuthService, MediaService, PushService, StorageService, Redis ConnectionManager
 - **Group service**: Full lifecycle with role-based permissions, invite system, rate limiting, atomic member+count, user existence validation
 - **Search service**: Decrypt-and-scan with membership validation, content preview snippets, cursor pagination
 - **Media service**: S3/MinIO presigned URL upload flow (initiate, upload, complete), PostgreSQL CRUD for media_uploads, file validation (type + size), StorageService with aws-sdk-s3 — 20 tests
 - **Push service**: Device registration/listing/unregistration via PostgreSQL, dev-mode push logging — 3 tests
+- **Conversation settings**: Server-side pin (max 5), mute (via muted_until), archive, mark-read (last_read_seq), unread_count computed from last_sequence - last_read_seq
+- **Conversation deletion**: DELETE /conversations/{id} removes conversation for ALL members (ScyllaDB user_conversations, conversation_members, user_conversation_settings, conversations) + real-time notification to other members via Kafka GROUP_EVENT
+- **Contacts**: CRUD + block/unblock with Redis blocked_by SET for O(1) message-router block check
+- **User settings**: Synced preferences (theme, language, notifications, read receipts) in PostgreSQL
+- **Block enforcement**: message-router checks SISMEMBER blocked_by:{recipient} before delivery
 - **Presence**: Redis with Pub/Sub fan-out
-- **Infra**: Docker Compose with local .data/ bind mounts, PG migrations through 008
-- **Tests**: 107 passing unit tests, clippy clean, fmt clean
+- **Infra**: Docker Compose with local .data/ bind mounts, PG migrations through 010
+- **Tests**: 108 passing unit tests, clippy clean, fmt clean
 
 ## Phase Completion Criteria
 Before moving to the next phase, ALL of these must pass:
@@ -200,8 +205,8 @@ docker compose -f docker-compose.dev.yml up -d
 
 ### Database Migrations
 Schemas are in `server/migrations/` (canonical source of truth):
-- PostgreSQL: `server/migrations/pg/001_create_users.sql` through `008_add_masked_contact.sql`
-- ScyllaDB: `server/migrations/scylla/001_create_keyspace.cql`, `002_create_tables.cql`
+- PostgreSQL: `server/migrations/pg/001_create_users.sql` through `010_create_contacts.sql` (includes `009_create_user_settings.sql`, `010_create_contacts.sql`)
+- ScyllaDB: `server/migrations/scylla/001_create_keyspace.cql`, `002_create_tables.cql`, `003_user_conversation_settings.cql`
 - Legacy copy: `server/crates/message-router/schema/messages.cql` (kept in sync)
 - TODO: Add `sqlx migrate` for PostgreSQL, CQL scripts runner for ScyllaDB
 
@@ -213,7 +218,7 @@ When using Claude Code Agent Teams, spawn teammates per domain:
 - **infra-engineer**: `k8s/`, `scripts/`, Docker Compose — infrastructure
 
 Client teams:
-- **team-web**: Browser chat client (`web-client/`) — HTML + JS + WebSocket + protobuf.js
+- **team-web**: Browser chat client (`web-client/`) — TypeScript + React + WebSocket + protobuf.js
 - **team-desktop**: Tauri desktop app (`desktop-client/`) — reuse web UI + Rust backend
 - **team-android**: Kotlin + Jetpack Compose (`mobile/android/`) — standalone native app
 - **team-ios**: Swift + SwiftUI (`mobile/ios/`) — standalone native app
@@ -229,7 +234,7 @@ Use `thiserror` for library errors, `anyhow` for application errors.
 All services return structured errors with trace_id for distributed tracing.
 
 ## Testing Strategy
-- Unit tests: `#[cfg(test)]` modules in each file (107 passing)
+- Unit tests: `#[cfg(test)]` modules in each file (108 passing)
 - Integration tests: `server/tests/integration/`
 - E2E tests: web-client manual testing against local Docker Compose infra
 - Load tests: k6 scripts in `scripts/`

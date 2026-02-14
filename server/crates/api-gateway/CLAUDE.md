@@ -1,13 +1,16 @@
 # server/crates/api-gateway/ — HTTP API Gateway
 
-## Current Status: 98% — Phase 5+ (Auth + User Profiles Enhancement)
-- `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, Kafka producer, PG pool, ScyllaDB session
+## Current Status: 100% — Phase 5+ (Settings + Contacts Enhancement)
+- `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, Kafka producer, PG pool, ScyllaDB session, Redis ConnectionManager for contact block enforcement
 - Auth middleware validates JWT tokens and injects `UserId` into request extensions
 - User profile routes: `GET/PUT /api/v1/users/me` with nickname, registration_complete, phone_masked, email_masked
 - User lookup: `GET /api/v1/users/:id` returns PublicUserProfile
 - User search: `GET /api/v1/users/search?q=&limit=` searches by nickname prefix (min 2 chars, max 20 results)
 - Registration completion route: `POST /api/v1/auth/complete-registration` (protected, requires JWT)
-- Conversation routes: ScyllaDB queries with participant profile enrichment (list, create 1:1, message history)
+- Conversation routes: ScyllaDB queries with participant profile enrichment (list, create 1:1, delete for all members, message history)
+- Conversation settings routes: `PUT /conversations/{id}/pin`, `PUT /conversations/{id}/mute`, `PUT /conversations/{id}/archive`, `POST /conversations/{id}/read`
+- Contact routes: `GET/POST /contacts`, `DELETE/PUT /contacts/{id}`, `PUT /contacts/{id}/block`
+- User settings routes: `GET/PUT /users/me/settings`
 - Group routes: 10 endpoints (CRUD, members, roles, invites) via GroupService
 - Message action routes: edit, delete, add/remove reaction — publish to Kafka for async processing
 - Search route: `GET /search` delegates to SearchService
@@ -18,10 +21,12 @@
 
 ### What Exists
 - `main.rs`: Full Axum server — connects PG + Redis + ScyllaDB + Kafka, creates all services
-- `state.rs`: `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, FutureProducer, PgPool, ScyllaDB Session
+- `state.rs`: `AppState` with AuthService, GroupService, SearchService, MediaService, PushService, StorageService, FutureProducer, PgPool, ScyllaDB Session, `redis: ConnectionManager`
 - `middleware/auth.rs`: JWT validation via `from_fn_with_state`, skips `/api/v1/auth/*` paths, injects `UserId`
 - `routes/users.rs`: GET/PUT `/users/me` (with phone_masked, email_masked), GET `/users/:id` (PublicUserProfile), GET `/users/search` (nickname prefix), POST `/auth/complete-registration` — PostgreSQL queries + AuthService
-- `routes/conversations.rs`: ScyllaDB-backed conversation CRUD + message history + participant profile enrichment (ScyllaDB members → PG batch fetch)
+- `routes/conversations.rs`: ScyllaDB-backed conversation CRUD + message history + participant profile enrichment (ScyllaDB members → PG batch fetch). Now returns `last_sequence`, `last_read_seq`, `muted_until`, `unread_count`, `is_pinned`, `pinned_at`, `is_archived` on ConversationSummary. `POST /conversations/{id}/read` to mark read. `DELETE /conversations/{id}` removes conversation for ALL members — deletes from user_conversations, conversation_members, user_conversation_settings, and conversations tables in ScyllaDB, then notifies online members in real-time via Kafka (looks up each member's presence server_id in Redis, publishes GROUP_EVENT/GroupDeleted envelope to `messages.outbound.{server_id}`; offline users see the conversation gone on next fetch).
+- `routes/conversation_settings.rs`: Pin (max 5), mute (muted_until in conversation_members), archive (user_conversation_settings ScyllaDB table)
+- `routes/contacts.rs`: Contact CRUD + block/unblock with Redis blocked_by SET enforcement
 - `routes/groups.rs`: 10 group management endpoints via GroupService
 - `routes/messages.rs`: 4 message action endpoints (edit, delete, reaction add/remove) via Kafka
 - `routes/search.rs`: Search endpoint via SearchService
@@ -70,6 +75,7 @@ POST   /api/v1/auth/complete-registration                   → set nickname + p
 # Conversations (protected)
 GET    /api/v1/conversations                                → list conversations with participant profiles (ScyllaDB + PG)
 POST   /api/v1/conversations                                → create 1:1 conversation
+DELETE /api/v1/conversations/:id                            → delete conversation for ALL members (ScyllaDB multi-table cleanup + real-time notification)
 GET    /api/v1/conversations/:id/messages?before=&limit=    → message history
 
 # Groups (protected)
@@ -102,6 +108,23 @@ GET    /api/v1/media/:media_id/download                      → get download UR
 POST   /api/v1/devices                                       → register device
 GET    /api/v1/devices                                       → list devices
 DELETE /api/v1/devices/:device_id                             → unregister device
+
+# Conversation Settings (protected)
+PUT    /api/v1/conversations/:id/pin                        → pin/unpin (max 5)
+PUT    /api/v1/conversations/:id/mute                       → mute/unmute (muted_until timestamp)
+PUT    /api/v1/conversations/:id/archive                    → archive/unarchive
+POST   /api/v1/conversations/:id/read                       → mark read up to sequence
+
+# Contacts (protected)
+GET    /api/v1/contacts                                      → list contacts with profiles
+POST   /api/v1/contacts                                      → add contact
+DELETE /api/v1/contacts/:contact_id                           → remove contact
+PUT    /api/v1/contacts/:contact_id                           → update contact display name
+PUT    /api/v1/contacts/:contact_id/block                     → block/unblock user
+
+# User Settings (protected)
+GET    /api/v1/users/me/settings                              → get preferences
+PUT    /api/v1/users/me/settings                              → partial update preferences
 ```
 
 ## Middleware Stack (order matters)

@@ -1,11 +1,10 @@
 import { useEffect } from 'react';
-import { useConversationStore } from '../stores/conversationStore.js';
-import { useWsStore } from '../stores/wsStore.js';
-import { useAuthStore } from '../stores/authStore.js';
-import { getAccessToken } from '../lib/api.js';
-import UserInfo from './UserInfo.jsx';
-import Sidebar from './Sidebar.jsx';
-import ChatView from './ChatView.jsx';
+import { useConversationStore } from '../stores/conversationStore';
+import { useWsStore } from '../stores/wsStore';
+import { useAuthStore } from '../stores/authStore';
+import { getAccessToken } from '../lib/api';
+import Sidebar from './Sidebar';
+import ChatView from './ChatView';
 
 export default function MainLayout() {
   const fetchConversations = useConversationStore(state => state.fetchConversations);
@@ -27,12 +26,9 @@ export default function MainLayout() {
   }, [isConnected, connect, userId]);
 
   return (
-    <div className="flex flex-col h-screen">
-      <UserInfo />
-      <div className="flex flex-1 min-h-0">
-        <Sidebar />
-        <ChatView />
-      </div>
+    <div className="flex h-screen bg-white dark:bg-dark-bg">
+      <Sidebar />
+      <ChatView />
     </div>
   );
 }

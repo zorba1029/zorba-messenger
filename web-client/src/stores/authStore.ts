@@ -1,18 +1,32 @@
 import { create } from 'zustand';
-import * as api from '../lib/api.js';
+import * as api from '../lib/api';
+import type { UserProfile } from '../types/api';
 
-export const useAuthStore = create((set, get) => ({
+interface AuthState {
+  user: UserProfile | null;
+  isAuthenticated: boolean;
+  needsRegistration: boolean;
+  storeTokens: (accessToken: string, refreshToken: string, userId: string) => void;
+  login: (accessToken: string, refreshToken: string, userId: string) => void;
+  finishLogin: () => void;
+  setNeedsRegistration: (needs: boolean) => void;
+  logout: () => void;
+  setUser: (profile: UserProfile) => void;
+  loadFromStorage: () => Promise<boolean | string>;
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
   needsRegistration: false,
 
   // Store tokens + user but don't mark as authenticated yet (for registration step)
-  storeTokens: (accessToken, refreshToken, userId) => {
+  storeTokens: (accessToken: string, refreshToken: string, userId: string) => {
     api.setTokens(accessToken, refreshToken);
     set({ user: { id: userId } });
   },
 
-  login: (accessToken, refreshToken, userId) => {
+  login: (accessToken: string, refreshToken: string, userId: string) => {
     api.setTokens(accessToken, refreshToken);
     set({ isAuthenticated: true, user: { id: userId } });
   },
@@ -21,16 +35,16 @@ export const useAuthStore = create((set, get) => ({
   finishLogin: () => set({ isAuthenticated: true, needsRegistration: false }),
 
   // Mark that user needs to complete registration
-  setNeedsRegistration: (needs) => set({ needsRegistration: needs }),
+  setNeedsRegistration: (needs: boolean) => set({ needsRegistration: needs }),
 
   logout: () => {
     api.clearTokens();
     set({ user: null, isAuthenticated: false, needsRegistration: false });
   },
 
-  setUser: (profile) => set({ user: profile }),
+  setUser: (profile: UserProfile) => set({ user: profile }),
 
-  loadFromStorage: async () => {
+  loadFromStorage: async (): Promise<boolean | string> => {
     const loaded = api.loadTokens();
     if (loaded) {
       try {

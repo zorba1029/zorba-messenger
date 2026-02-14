@@ -1,11 +1,23 @@
-import { encodeEnvelope, decodeEnvelope, EventType, eventTypeName, generateEventId } from './proto.js';
+import { encodeEnvelope, decodeEnvelope, EventType, eventTypeName, generateEventId } from './proto';
+import type { WsEventName } from '../types/ws';
 
 // Map EventType numbers to handler event name strings
-const TYPE_TO_EVENT = Object.fromEntries(
+const TYPE_TO_EVENT: Record<number, string> = Object.fromEntries(
   Object.entries(EventType).map(([name, num]) => [num, name])
-);
+) as Record<number, string>;
+
+type WsListener = (data?: unknown) => void;
 
 class WebSocketClient {
+  private _listeners: Record<string, WsListener[]>;
+  private _ws: WebSocket | null;
+  private _reconnectTimer: ReturnType<typeof setTimeout> | null;
+  private _reconnectDelay: number;
+  private _maxReconnectDelay: number;
+  private _manualDisconnect: boolean;
+  private _token: string | null;
+  private _userId: string | null;
+
   constructor() {
     this._listeners = {};
     this._ws = null;
@@ -17,7 +29,7 @@ class WebSocketClient {
     this._userId = null;
   }
 
-  connect(token, userId) {
+  connect(token: string, userId?: string): void {
     // Guard against double-connect
     if (this._ws && (this._ws.readyState === WebSocket.CONNECTING || this._ws.readyState === WebSocket.OPEN)) {
       return;
@@ -42,14 +54,14 @@ class WebSocketClient {
       }
     };
 
-    ws.onmessage = (event) => {
+    ws.onmessage = (event: MessageEvent) => {
       if (typeof event.data === 'string') {
         // Text frames are unexpected after auth; ignore or log
         return;
       }
       try {
         const envelope = decodeEnvelope(event.data);
-        const eventName = TYPE_TO_EVENT[envelope.type];
+        const eventName = TYPE_TO_EVENT[envelope.type as number];
         if (eventName) {
           this._emit(eventName, envelope);
         }
@@ -63,12 +75,12 @@ class WebSocketClient {
       this._scheduleReconnect();
     };
 
-    ws.onerror = (err) => {
+    ws.onerror = (err: Event) => {
       this._emit('error', err);
     };
   }
 
-  disconnect() {
+  disconnect(): void {
     this._manualDisconnect = true;
     if (this._reconnectTimer) {
       clearTimeout(this._reconnectTimer);
@@ -80,7 +92,7 @@ class WebSocketClient {
     }
   }
 
-  send(envelopeFields) {
+  send(envelopeFields: Record<string, unknown>): void {
     if (!this._ws || this._ws.readyState !== WebSocket.OPEN) {
       throw new Error('WebSocket not connected');
     }
@@ -88,7 +100,7 @@ class WebSocketClient {
     this._ws.send(buffer);
   }
 
-  sendTextMessage(conversationId, text) {
+  sendTextMessage(conversationId: string, text: string): { eventId: string; messageId: string } {
     const eventId = generateEventId();
     const messageId = generateEventId();
     const now = Date.now();
@@ -110,7 +122,7 @@ class WebSocketClient {
     return { eventId, messageId };
   }
 
-  sendReadReceipt(conversationId, messageId) {
+  sendReadReceipt(conversationId: string, messageId: string): void {
     this.send({
       eventId: generateEventId(),
       type: EventType.READ_RECEIPT,
@@ -124,7 +136,7 @@ class WebSocketClient {
     });
   }
 
-  sendTypingStart(conversationId) {
+  sendTypingStart(conversationId: string): void {
     this.send({
       eventId: generateEventId(),
       type: EventType.TYPING_START,
@@ -139,7 +151,7 @@ class WebSocketClient {
     });
   }
 
-  sendTypingStop(conversationId) {
+  sendTypingStop(conversationId: string): void {
     this.send({
       eventId: generateEventId(),
       type: EventType.TYPING_STOP,
@@ -154,20 +166,20 @@ class WebSocketClient {
     });
   }
 
-  on(eventName, callback) {
+  on(eventName: string, callback: WsListener): void {
     if (!this._listeners[eventName]) {
       this._listeners[eventName] = [];
     }
     this._listeners[eventName].push(callback);
   }
 
-  off(eventName, callback) {
+  off(eventName: string, callback: WsListener): void {
     const list = this._listeners[eventName];
     if (!list) return;
     this._listeners[eventName] = list.filter(cb => cb !== callback);
   }
 
-  _emit(eventName, data) {
+  private _emit(eventName: string, data?: unknown): void {
     const list = this._listeners[eventName];
     if (!list) return;
     for (const cb of list) {
@@ -179,7 +191,7 @@ class WebSocketClient {
     }
   }
 
-  _scheduleReconnect() {
+  private _scheduleReconnect(): void {
     if (this._manualDisconnect) return;
     if (this._reconnectTimer) return;
 
@@ -190,7 +202,7 @@ class WebSocketClient {
       }
     }, this._reconnectDelay);
 
-    // Exponential backoff: 1s → 2s → 4s → ... → 30s max
+    // Exponential backoff: 1s -> 2s -> 4s -> ... -> 30s max
     this._reconnectDelay = Math.min(this._reconnectDelay * 2, this._maxReconnectDelay);
   }
 }

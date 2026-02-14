@@ -1,14 +1,18 @@
 # web-client/ — Browser Chat Client
 
-## Current Status: Phase 5 MVP — Implemented + Auth Enhancement
+## Current Status: Phase 5 MVP — TypeScript Migration + Auth Enhancement + Server-Side Settings/Contacts
 React SPA with Vite, Tailwind CSS 4, Zustand state management, protobufjs for WebSocket binary frames.
+**Fully migrated to TypeScript** — all `.jsx`/`.js` files converted to `.tsx`/`.ts` with strict mode.
 Dual login modes: phone+OTP and email/nickname+password. Registration completion with nickname, password, email.
+Server-backed conversation settings (pin/mute/archive/markRead), contacts management, and user blocking.
+Dark mode support via themeStore. Context menu on conversations (pin, mute, archive, delete).
 
 ## Tech Stack
-- **Build**: Vite 6
+- **Language**: TypeScript 5.9 (strict mode, `tsconfig.json` with `@/*` path alias)
+- **Build**: Vite 6 (`vite.config.ts`)
 - **UI**: React 19
 - **State**: Zustand 5
-- **Styling**: Tailwind CSS 4 (via `@tailwindcss/vite`)
+- **Styling**: Tailwind CSS 4 (via `@tailwindcss/vite`) + dark mode (`dark:` variants)
 - **Icons**: Lucide React
 - **Protobuf**: protobufjs 7 (static-module codegen via `pbjs`)
 
@@ -19,41 +23,58 @@ npm run proto:gen        # Regenerate protobuf JS from ../proto/
 npm run dev              # Start Vite dev server on port 3000
 npm run build            # Production build to dist/
 npm run preview          # Preview production build
+npm run typecheck        # TypeScript type check (tsc --noEmit)
 ```
 
 ## Architecture
 ```
 web-client/
 ├── index.html                  ← Vite entry
-├── vite.config.js              ← Vite + React + Tailwind + proxy config
+├── tsconfig.json               ← TypeScript config (strict, @/* path alias)
+├── vite.config.ts              ← Vite + React + Tailwind + proxy config
 ├── package.json
 ├── src/
-│   ├── main.jsx                ← ReactDOM.createRoot
-│   ├── App.jsx                 ← Auth gate (LoginScreen vs MainLayout)
-│   ├── index.css               ← @import "tailwindcss"
+│   ├── main.tsx                ← ReactDOM.createRoot + ErrorBoundary
+│   ├── App.tsx                 ← Auth gate (LoginScreen vs MainLayout)
+│   ├── index.css               ← @import "tailwindcss" + dark mode variables
+│   ├── types/
+│   │   ├── api.ts              ← API response/request type definitions
+│   │   └── ws.ts               ← WebSocket message type definitions
 │   ├── lib/
-│   │   ├── api.js              ← REST client (fetch + JWT + auto-refresh + login/registration APIs)
-│   │   ├── ws.js               ← WebSocket client (binary protobuf frames)
-│   │   └── proto.js            ← Protobuf encode/decode helpers
+│   │   ├── api.ts              ← REST client (fetch + JWT + auto-refresh + typed API functions)
+│   │   ├── ws.ts               ← WebSocket client (binary protobuf frames)
+│   │   ├── proto.ts            ← Protobuf encode/decode helpers
+│   │   ├── colors.ts           ← Deterministic avatar color generation from user ID
+│   │   └── time.ts             ← Time formatting utilities (relative timestamps)
 │   ├── stores/
-│   │   ├── authStore.js        ← Auth state (tokens, user profile, needsRegistration)
-│   │   ├── conversationStore.js← Conversation list + selection
-│   │   ├── messageStore.js     ← Messages per conversation + status
-│   │   └── wsStore.js          ← WebSocket connection + event handlers
+│   │   ├── authStore.ts        ← Auth state (tokens, user profile, needsRegistration)
+│   │   ├── conversationStore.ts← Server-backed pin/mute/archive/markRead — no more client-side Sets
+│   │   ├── messageStore.ts     ← Messages per conversation + status
+│   │   ├── wsStore.ts          ← WebSocket connection + event handlers
+│   │   ├── themeStore.ts       ← Dark/light theme toggle with localStorage persistence
+│   │   ├── settingsStore.ts    ← User settings (notifications, theme, etc.)
+│   │   └── contactStore.ts     ← Contacts list + block list management
 │   ├── components/
-│   │   ├── LoginScreen.jsx     ← Multi-mode auth: phone+OTP, password login, registration completion
-│   │   ├── MainLayout.jsx      ← Sidebar + ChatView split
-│   │   ├── UserInfo.jsx        ← Header bar (name, ID, connection, logout)
-│   │   ├── Sidebar.jsx         ← Conversation list + New Chat/Group buttons
-│   │   ├── ConversationItem.jsx← Single conversation row
-│   │   ├── ChatView.jsx        ← Message list + input area
-│   │   ├── MessageBubble.jsx   ← Message with status indicators
-│   │   ├── ChatInput.jsx       ← Text input + typing indicators
-│   │   ├── TypingIndicator.jsx ← "Someone is typing..." display
-│   │   ├── NewChatDialog.jsx   ← Modal: create 1:1 conversation
-│   │   └── NewGroupDialog.jsx  ← Modal: create group
+│   │   ├── LoginScreen.tsx     ← Multi-mode auth: phone+OTP, password login, registration completion
+│   │   ├── MainLayout.tsx      ← Sidebar + ChatView split (Telegram-style layout)
+│   │   ├── SidebarHeader.tsx   ← Sidebar top bar (search, new chat/group buttons)
+│   │   ├── Sidebar.tsx         ← Conversation list with context menu actions
+│   │   ├── ConversationItem.tsx← Single conversation row with unread badge, pin/mute icons
+│   │   ├── ChatHeader.tsx      ← Chat top bar (conversation name, member count, actions)
+│   │   ├── ChatView.tsx        ← Message list + input area
+│   │   ├── MessageBubble.tsx   ← Message with status indicators
+│   │   ├── ChatInput.tsx       ← Text input + typing indicators
+│   │   ├── TypingIndicator.tsx ← "Someone is typing..." display
+│   │   ├── NewChatDialog.tsx   ← Modal: create 1:1 conversation
+│   │   ├── NewGroupDialog.tsx  ← Modal: create group
+│   │   ├── ContactsPanel.tsx   ← Contacts list + add/remove/block
+│   │   ├── UserProfileDrawer.tsx ← Slide-out user profile panel
+│   │   └── ui/
+│   │       ├── Avatar.tsx      ← Reusable avatar with initials + deterministic color
+│   │       └── ContextMenu.tsx ← Right-click context menu (pin, mute, archive, delete)
 │   └── generated/
-│       └── proto.js            ← Auto-generated by pbjs (DO NOT EDIT)
+│       ├── proto.js            ← Auto-generated by pbjs (DO NOT EDIT)
+│       └── proto.d.ts          ← TypeScript declarations for proto.js
 └── CLAUDE.md                   ← This file
 ```
 
@@ -95,12 +116,26 @@ Identifier + Password input → Login → Go to app
 - `complete-registration` — Nickname + password + email setup
 
 ## Features Implemented
+
+### TypeScript + UI
+- **Full TypeScript migration**: all `.jsx`/`.js` converted to `.tsx`/`.ts` with strict mode
+- **Telegram-style dark UI**: dark mode support via themeStore with `dark:` Tailwind variants
+- **Error boundary** in main.tsx for graceful crash recovery
+- **Reusable Avatar component**: initials + deterministic color from user ID
+- **Context menu**: right-click on conversations for pin, mute, archive, delete actions
+- **ChatHeader**: conversation name, member count, profile drawer toggle
+- **SidebarHeader**: search bar, new chat/group action buttons
+- **UserProfileDrawer**: slide-out panel showing user details
+
+### Auth
 - **Dual login modes**: phone+OTP and email/nickname+password
 - **Registration completion**: nickname, password, optional email after first OTP
 - **Real-time nickname availability** check with debounce (500ms)
 - **Password visibility toggle** (eye/eye-off icon)
 - JWT token storage + auto-refresh on 401
-- Conversation list (1:1 + group)
+
+### Messaging
+- Conversation list (1:1 + group) with unread badges, pin/mute indicators
 - Real-time messaging via WebSocket (binary protobuf)
 - Message status indicators (pending → sent → delivered → read)
 - Typing indicators (debounced start/stop)
@@ -111,10 +146,17 @@ Identifier + Password input → Login → Go to app
 - Load earlier messages (pagination via sequence numbers)
 - **Conversation sidebar** shows participant names + masked contact for direct chats
 - **Nickname search** in NewChatDialog (300ms debounce, result dropdown, UUID paste fallback)
-- **User identity display** in UserInfo (@nickname + masked phone/email)
 
-## API Functions (api.js)
-```javascript
+### Server-Backed Settings + Contacts
+- **Server-backed conversation settings**: pin, mute, archive, mark-read via API
+- **Conversation deletion**: `removeConversation()` does optimistic local removal + calls `DELETE /conversations/:id` with rollback on failure
+- **GROUP_EVENT handler** in wsStore.ts: listens for GROUP_EVENT WebSocket events and refetches conversation list (handles real-time deletion by other participants)
+- **ConversationSummary** includes server-side fields: `last_sequence`, `last_read_seq`, `muted_until`, `unread_count`, `is_pinned`, `pinned_at`, `is_archived`
+- **Contacts management**: add/remove contacts, block/unblock users
+- **User settings**: server-persisted notification and display preferences
+
+## API Functions (api.ts)
+```typescript
 // Auth (public)
 register(phoneNumber)                              // POST /auth/register
 verify(phoneNumber, otpCode, deviceName, platform)  // POST /auth/verify
@@ -133,13 +175,29 @@ searchUsers(query, limit)                          // GET /users/search?q=&limit
 listConversations()                                // GET /conversations
 createConversation(recipientId)                    // POST /conversations
 getMessages(conversationId, beforeSeq, limit)      // GET /conversations/:id/messages
+markRead(conversationId, sequence)                 // POST /conversations/:id/read
+pinConversation(conversationId, pinned)            // POST /conversations/:id/pin
+muteConversation(conversationId, mutedUntil)       // POST /conversations/:id/mute
+archiveConversation(conversationId, archived)      // POST /conversations/:id/archive
+deleteConversation(conversationId)                 // DELETE /conversations/:id
 createGroup(name, description)                     // POST /groups
 addGroupMembers(groupId, userIds)                  // POST /groups/:id/members
+
+// Contacts (protected)
+getContacts()                                      // GET /contacts
+addContact(userId)                                 // POST /contacts
+removeContact(userId)                              // DELETE /contacts/:id
+blockUser(userId)                                  // POST /contacts/block
+unblockUser(userId)                                // DELETE /contacts/block/:id
+
+// Settings (protected)
+getSettings()                                      // GET /settings
+updateSettings(fields)                             // PUT /settings
 ```
 
 ## Dev Testing Flow
 1. Start backend: `docker compose -f docker-compose.dev.yml up -d`
-2. Apply migrations through 008: `docker exec -i postgres psql -U messenger -d messenger < server/migrations/pg/008_add_masked_contact.sql`
+2. Apply PG migrations through 010 and ScyllaDB migration 003
 3. Start services: api-gateway (9090), connection-server (9091), message-router
 4. `cd web-client && npm run dev`
 5. Open two tabs at http://localhost:3000

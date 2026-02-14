@@ -6,7 +6,7 @@ const { Envelope, ServerMetadata, MessageContent, AckPayload, DeliveryAckPayload
         EventType: ProtoEventType } = messenger.v1;
 
 // Re-export EventType enum values for convenience
-export const EventType = {
+export const EventType: Record<string, number> = {
   SEND: 1,
   ACK: 2,
   DELIVERY_ACK: 3,
@@ -25,25 +25,26 @@ export const EventType = {
 };
 
 // Reverse lookup: number -> event name string
-const EventTypeNames = Object.fromEntries(
+const EventTypeNames: Record<number, string> = Object.fromEntries(
   Object.entries(EventType).map(([k, v]) => [v, k])
-);
+) as Record<number, string>;
 
-export function eventTypeName(typeNum) {
+export function eventTypeName(typeNum: number): string {
   return EventTypeNames[typeNum] || 'UNKNOWN';
 }
 
-export function generateEventId() {
+export function generateEventId(): string {
   return crypto.randomUUID();
 }
 
-export function encodeEnvelope(fields) {
+export function encodeEnvelope(fields: Record<string, unknown>): Uint8Array {
   const envelope = Envelope.create(fields);
   const buffer = Envelope.encode(envelope).finish();
   return buffer;
 }
 
-export function decodeEnvelope(arrayBuffer) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function decodeEnvelope(arrayBuffer: ArrayBuffer): any {
   const uint8 = new Uint8Array(arrayBuffer);
   return Envelope.decode(uint8);
 }

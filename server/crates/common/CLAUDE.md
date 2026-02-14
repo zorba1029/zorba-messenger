@@ -2,7 +2,7 @@
 
 ## Current Status: 95% — Complete and Well-Tested
 - All core types implemented: UUIDv7 ID newtypes, AppConfig, AppError, crypto, time utils
-- 39 passing unit tests (serialization roundtrips, crypto encrypt/decrypt, ID generation)
+- 40 passing unit tests (serialization roundtrips, crypto encrypt/decrypt, ID generation, blocked_by key)
 - Proto codegen via `build.rs` works — generates `messenger.v1.rs` from `.proto` files
 - Missing: ScyllaDB `FromCqlVal`/`ToCqlVal` traits on ID types (deferred, using raw Uuid for now)
 - Missing: sqlx `Type`/`Encode`/`Decode` traits on ID types (deferred, using raw Uuid for now)
@@ -14,7 +14,7 @@
 - `error.rs`: `AppError` enum with `IntoResponse` for Axum
 - `crypto.rs`: AES-256-GCM encrypt/decrypt helpers
 - `time.rs`: Timestamp utilities (unix ms precision)
-- `redis_keys.rs`: Centralized Redis key patterns for all services (9 functions, documented TTLs)
+- `redis_keys.rs`: Centralized Redis key patterns for all services (10 functions, documented TTLs). Includes `blocked_by(user_id)` — SET of user IDs who blocked this user
 - `gen/messenger.v1.rs`: Generated protobuf types (Envelope, MessageContent, etc.)
 
 ## Purpose

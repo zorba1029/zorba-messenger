@@ -153,10 +153,13 @@ migrations/
 │   ├── 005_create_groups.sql
 │   ├── 006_create_media.sql
 │   ├── 007_add_password_auth.sql
-│   └── 008_add_masked_contact.sql
+│   ├── 008_add_masked_contact.sql
+│   ├── 009_create_user_settings.sql
+│   └── 010_create_contacts.sql
 └── scylla/
     ├── 001_create_keyspace.cql
-    └── 002_create_tables.cql
+    ├── 002_create_tables.cql
+    └── 003_user_conversation_settings.cql
 ```
 
 Apply manually for now:

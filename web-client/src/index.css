@@ -1,1 +1,102 @@
 @import "tailwindcss";
+
+@theme {
+  --color-telegram: #0088CC;
+  --color-telegram-dark: #006BA6;
+
+  --color-sent-light: #FFFFFF;
+  --color-sent-dark: #2B5278;
+  --color-received-light: #E8F5E9;
+  --color-received-dark: #182533;
+
+  --color-chat-bg-light: #E5DDD5;
+  --color-chat-bg-dark: #0E1621;
+
+  --color-sidebar: #FFFFFF;
+  --color-sidebar-dark: #17212B;
+
+  --color-dark-bg: #17212B;
+  --color-dark-surface: #1E2C3A;
+
+  --color-online: #4DCD5E;
+}
+
+/* Dark mode */
+.dark {
+  color-scheme: dark;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Message slide-in animation */
+@keyframes message-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-message-in {
+  animation: message-slide-in 0.2s ease-out;
+}
+
+/* Typing bounce */
+@keyframes typing-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-typing-dot {
+  animation: typing-bounce 1.4s infinite ease-in-out;
+}
+
+/* Smooth sidebar transition */
+.sidebar-transition {
+  transition: transform 0.25s ease-in-out;
+}
+
+/* Slide-in from right (panels) */
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.2s ease-out;
+}

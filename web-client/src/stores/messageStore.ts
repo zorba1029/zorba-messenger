@@ -1,12 +1,23 @@
 import { create } from 'zustand';
-import * as api from '../lib/api.js';
+import * as api from '../lib/api';
+import type { StoreMessage, MessageStatus } from '../types/api';
 
-export const useMessageStore = create((set, get) => ({
+interface MessageState {
+  messagesByConversation: Record<string, StoreMessage[]>;
+  messageStatus: Record<string, MessageStatus>;
+  typingUsers: Record<string, Set<string>>;
+  fetchMessages: (conversationId: string, beforeSeq?: number, limit?: number) => Promise<StoreMessage[]>;
+  addMessage: (conversationId: string, message: StoreMessage) => void;
+  updateMessageStatus: (eventId: string, status: MessageStatus) => void;
+  setTyping: (conversationId: string, userId: string, isTyping: boolean) => void;
+}
+
+export const useMessageStore = create<MessageState>((set, get) => ({
   messagesByConversation: {},  // { [conversationId]: Message[] }
   messageStatus: {},           // { [eventId]: 'pending' | 'sent' | 'delivered' | 'read' }
   typingUsers: {},             // { [conversationId]: Set<userId> }
 
-  fetchMessages: async (conversationId, beforeSeq, limit = 50) => {
+  fetchMessages: async (conversationId: string, beforeSeq?: number, limit: number = 50) => {
     const messages = await api.getMessages(conversationId, beforeSeq, limit);
     set(state => {
       const existing = state.messagesByConversation[conversationId] || [];
@@ -24,7 +35,7 @@ export const useMessageStore = create((set, get) => ({
     return messages;
   },
 
-  addMessage: (conversationId, message) => set(state => {
+  addMessage: (conversationId: string, message: StoreMessage) => set(state => {
     const existing = state.messagesByConversation[conversationId] || [];
     // Avoid duplicates by event_id or message_id
     const isDuplicate = existing.some(m =>
@@ -40,11 +51,11 @@ export const useMessageStore = create((set, get) => ({
     };
   }),
 
-  updateMessageStatus: (eventId, status) => set(state => ({
+  updateMessageStatus: (eventId: string, status: MessageStatus) => set(state => ({
     messageStatus: { ...state.messageStatus, [eventId]: status },
   })),
 
-  setTyping: (conversationId, userId, isTyping) => set(state => {
+  setTyping: (conversationId: string, userId: string, isTyping: boolean) => set(state => {
     const current = new Set(state.typingUsers[conversationId] || []);
     if (isTyping) current.add(userId); else current.delete(userId);
     return {
