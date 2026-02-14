@@ -137,7 +137,7 @@ spec:
     spec:
       containers:
       - name: init
-        image: bitnami/kafka
+        image: apache/kafka:3.9.0
         command:
         - /bin/bash
         - -c

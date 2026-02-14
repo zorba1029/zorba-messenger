@@ -43,7 +43,7 @@ async fn handle_connection(socket: WebSocket, state: ServerState) {
     state.connections.insert(user_id, tx.clone());
 
     // Update presence to online
-    let presence_service = PresenceService::new(state.clone());
+    let presence_service = PresenceService::new(state.presence_url.clone(), state.clone());
     if let Err(e) = presence_service.set_online(user_id, &state.server_id).await {
         error!("Failed to set presence online: {}", e);
     }

@@ -20,6 +20,8 @@ pub struct AppConfig {
     pub auth: AuthConfig,
     pub storage: StorageConfig,
     pub encryption: EncryptionConfig,
+    #[serde(default)]
+    pub presence: PresenceConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,6 +84,23 @@ pub struct EncryptionConfig {
     pub aes_key_base64: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresenceConfig {
+    #[serde(default = "default_presence_url")]
+    pub url: String,
+    #[serde(default = "default_presence_port")]
+    pub port: u16,
+}
+
+impl Default for PresenceConfig {
+    fn default() -> Self {
+        Self {
+            url: default_presence_url(),
+            port: default_presence_port(),
+        }
+    }
+}
+
 // Default value functions
 fn default_max_connections() -> usize {
     10000
@@ -105,6 +124,14 @@ fn default_verification_code_ttl() -> i64 {
 
 fn default_region() -> String {
     "us-east-1".to_string()
+}
+
+fn default_presence_url() -> String {
+    "http://localhost:9093".to_string()
+}
+
+fn default_presence_port() -> u16 {
+    9093
 }
 
 /// Load configuration with layered approach
@@ -174,6 +201,10 @@ mod tests {
 
             [encryption]
             aes_key_base64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+            [presence]
+            url = "http://localhost:9093"
+            port = 9093
         "#;
 
         let config: AppConfig = toml::from_str(toml).expect("Failed to parse config");
@@ -183,6 +214,8 @@ mod tests {
         assert_eq!(config.server.server_id, "conn-1");
         assert_eq!(config.database.scylla_keyspace, "messenger");
         assert_eq!(config.kafka.brokers, vec!["localhost:9092"]);
+        assert_eq!(config.presence.url, "http://localhost:9093");
+        assert_eq!(config.presence.port, 9093);
     }
 
     #[test]
@@ -229,5 +262,7 @@ mod tests {
         assert_eq!(config.auth.access_token_ttl_seconds, 900);
         assert_eq!(config.auth.refresh_token_ttl_seconds, 2592000);
         assert_eq!(config.storage.region, "us-east-1");
+        assert_eq!(config.presence.url, "http://localhost:9093");
+        assert_eq!(config.presence.port, 9093);
     }
 }

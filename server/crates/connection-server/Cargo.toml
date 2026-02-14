@@ -25,3 +25,5 @@ dashmap = { workspace = true }
 futures = { workspace = true }
 tokio-tungstenite = { workspace = true }
 bytes = { workspace = true }
+reqwest = { version = "0.12", features = ["json"] }
+serde_json = { workspace = true }

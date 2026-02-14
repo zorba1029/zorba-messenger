@@ -12,6 +12,7 @@ cargo fmt --all -- --check                 # Format check
 cargo run --bin api-gateway                # Run specific service
 cargo run --bin connection-server
 cargo run --bin message-router
+cargo run --bin presence-server            # Run presence server (port 9093)
 RUST_LOG=debug cargo run --bin api-gateway # With debug logging
 ```
 
@@ -64,15 +65,17 @@ ALL crates depend on `common`. It provides:
 ```
 Client ←WebSocket→ ConnectionServer ←Kafka→ MessageRouter → ScyllaDB
                         │                                  → PushService (FCM/APNs)
-                        └→ PresenceService (Redis)  [library, linked into connection-server]
+                        └→ PresenceServer (Redis)  [standalone binary on port 9093]
+                             ↑ HTTP calls from connection-server (online/offline/heartbeat)
+                             ↑ Redis Pub/Sub for presence fan-out (read by connection-server)
 
 Client ←HTTP/REST→ APIGateway → AuthService (PostgreSQL)   [library, linked into api-gateway]
                               → GroupService (PostgreSQL + ScyllaDB)
                               → MediaService (MinIO/S3)
                               → SearchService (ScyllaDB)
 ```
-Note: auth-service and presence-service are **library crates**, not standalone processes.
-They are compiled into the binary that uses them (api-gateway and connection-server respectively).
+Note: auth-service is a **library crate**, compiled into api-gateway.
+presence-service is both a **library and binary** — runs as `presence-server` on port 9093. Connection-server calls it via HTTP for write operations (online/offline/heartbeat) and reads presence updates via Redis Pub/Sub directly.
 
 ## Server ID (`server_id`)
 Each connection-server instance has a unique `server_id` used for Kafka topic routing.
@@ -97,6 +100,7 @@ pub struct AppConfig {
     pub kafka: KafkaConfig,        // brokers, topics
     pub storage: StorageConfig,    // minio/s3 endpoint
     pub auth: AuthConfig,          // jwt_secret, token_ttl
+    pub presence: PresenceConfig,  // url, port (standalone presence server)
 }
 ```
 

@@ -25,6 +25,7 @@ proto/
 │   ├── message.proto     # MessageContent, MediaAttachment, LinkPreview
 │   ├── group.proto       # GroupInfo, MemberRole, GroupEvent
 │   ├── presence.proto    # PresenceUpdate, TypingIndicator
+│   ├── reaction.proto    # ReactionPayload, ReactionAction
 │   ├── media.proto       # UploadRequest/Response, MediaMetadata
 │   ├── auth.proto        # AuthRequest/Response, TokenRefresh
 │   └── sync.proto        # SyncRequest/Response, DeltaSync
@@ -71,6 +72,11 @@ message Envelope {
   int64 timestamp = 5;
   MessageContent payload = 6;
   ServerMetadata server_meta = 7;
+  oneof optional_payload {
+    GroupEventPayload group_event = 14;
+    ReactionPayload reaction = 15;
+    CallSignalPayload call_signal = 16;
+  }
 }
 
 message ServerMetadata {
@@ -83,8 +89,8 @@ message ServerMetadata {
 ## Code Generation Targets
 - **Rust**: `prost` + `tonic` (for gRPC if needed)
   - Output: `server/crates/common/src/proto/`
-- **Kotlin**: `protobuf-kotlin` (for KMP shared module)
-  - Output: `mobile/shared/src/commonMain/proto/`
+- **Kotlin**: `protobuf-kotlin` (standalone Android app)
+  - Output: `mobile/android/app/src/main/proto/`
 - **Swift**: `swift-protobuf`
   - Output: `mobile/ios/Messenger/Proto/`
 

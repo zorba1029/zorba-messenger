@@ -1,88 +1,76 @@
-//! Presence tracking using Redis
+//! Presence tracking via HTTP calls to the standalone presence-server
+//!
+//! Write operations (online/offline/heartbeat) use HTTP POST to presence-server.
+//! Read operations (Pub/Sub subscription) still use Redis directly.
 
 use crate::server::ServerState;
 use anyhow::Result;
 use futures::StreamExt;
-use messenger_common::{redis_keys, time::now_ms, UserId};
-use redis::AsyncCommands;
+use messenger_common::UserId;
 use std::time::Duration;
 use tracing::{debug, error};
 
 #[derive(Clone)]
 pub struct PresenceService {
+    presence_url: String,
+    http_client: reqwest::Client,
     state: ServerState,
 }
 
 impl PresenceService {
-    pub fn new(state: ServerState) -> Self {
-        Self { state }
+    pub fn new(presence_url: String, state: ServerState) -> Self {
+        Self {
+            presence_url,
+            http_client: reqwest::Client::new(),
+            state,
+        }
     }
 
-    /// Set user as online and record which server they're on
+    /// Set user as online via presence-server HTTP API
     pub async fn set_online(&self, user_id: UserId, server_id: &str) -> Result<()> {
-        let mut redis = self.state.redis.lock().await;
-
-        // Key: presence:{user_id}
-        let key = redis_keys::presence(&user_id);
-
-        // Set online status with server_id and timestamp
-        let value = format!("{}:{}", server_id, now_ms());
-
-        // Set with TTL of 5 minutes (will be refreshed by heartbeat)
-        let _: () = redis.set_ex(&key, value, 300).await?;
-
+        let body = serde_json::json!({
+            "user_id": user_id.to_string(),
+            "server_id": server_id,
+            "device_id": ""
+        });
+        self.http_client
+            .post(format!("{}/presence/online", self.presence_url))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| anyhow::anyhow!("presence online failed: {}", e))?;
         debug!("Set user {} online on server {}", user_id, server_id);
         Ok(())
     }
 
-    /// Set user as offline
+    /// Set user as offline via presence-server HTTP API
     pub async fn set_offline(&self, user_id: UserId) -> Result<()> {
-        let mut redis = self.state.redis.lock().await;
-
-        // Key: presence:{user_id}
-        let key = redis_keys::presence(&user_id);
-
-        // Delete presence key
-        let _: () = redis.del(&key).await?;
-
-        // Set last_seen timestamp
-        let last_seen_key = redis_keys::last_seen(&user_id);
-        let _: () = redis.set(last_seen_key, now_ms()).await?;
-
+        let body = serde_json::json!({
+            "user_id": user_id.to_string()
+        });
+        self.http_client
+            .post(format!("{}/presence/offline", self.presence_url))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| anyhow::anyhow!("presence offline failed: {}", e))?;
         debug!("Set user {} offline", user_id);
         Ok(())
     }
 
-    /// Refresh presence TTL (called by heartbeat)
+    /// Refresh presence TTL via presence-server HTTP API (called by heartbeat)
     pub async fn refresh_presence(&self, user_id: UserId) -> Result<()> {
-        let mut redis = self.state.redis.lock().await;
-
-        let key = redis_keys::presence(&user_id);
-
-        // Refresh TTL to 5 minutes
-        let _: () = redis.expire(&key, 300).await?;
-
+        let body = serde_json::json!({
+            "user_id": user_id.to_string()
+        });
+        self.http_client
+            .post(format!("{}/presence/heartbeat", self.presence_url))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| anyhow::anyhow!("presence heartbeat failed: {}", e))?;
         debug!("Refreshed presence for user {}", user_id);
         Ok(())
-    }
-
-    /// Get server ID for a user (if online)
-    #[allow(dead_code)]
-    pub async fn get_user_server(&self, user_id: UserId) -> Result<Option<String>> {
-        let mut redis = self.state.redis.lock().await;
-
-        let key = redis_keys::presence(&user_id);
-        let value: Option<String> = redis.get(&key).await?;
-
-        if let Some(val) = value {
-            // Parse server_id from "server_id:timestamp"
-            let parts: Vec<&str> = val.split(':').collect();
-            if let Some(server_id) = parts.first() {
-                return Ok(Some(server_id.to_string()));
-            }
-        }
-
-        Ok(None)
     }
 
     /// Subscribe to presence updates via Redis Pub/Sub and forward to connected clients
