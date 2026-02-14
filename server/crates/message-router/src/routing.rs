@@ -37,24 +37,16 @@ impl RoutingService {
         conversation_id: &ConversationId,
         envelope_data: &[u8],
     ) -> Result<()> {
-        // Check if user is online (presence in Redis)
-        let presence_key = redis_keys::presence(recipient_id);
-        let presence: Option<String> = redis.get(&presence_key).await?;
+        // Check if user is online via user_server key (set by presence-server)
+        let user_server_key = redis_keys::user_server(recipient_id);
+        let server_id: Option<String> = redis.get(&user_server_key).await?;
 
-        if let Some(presence_val) = presence {
-            // User is online - extract server_id from "server_id:timestamp"
-            let parts: Vec<&str> = presence_val.split(':').collect();
-            if let Some(&server_id) = parts.first() {
-                // Send to Kafka outbound topic for this server
-                self.route_to_online_user(recipient_id, server_id, envelope_data)
-                    .await?;
-            } else {
-                warn!("Invalid presence format for user {}", recipient_id);
-                self.route_to_offline_user(recipient_id, conversation_id, envelope_data)
-                    .await?;
-            }
+        if let Some(server_id) = server_id {
+            // User is online — route to their connection server
+            self.route_to_online_user(recipient_id, &server_id, envelope_data)
+                .await?;
         } else {
-            // User is offline - add to offline queue
+            // User is offline — add to offline queue
             self.route_to_offline_user(recipient_id, conversation_id, envelope_data)
                 .await?;
         }

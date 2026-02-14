@@ -39,3 +39,7 @@ region = "us-east-1"
 # Base64-encoded AES-256 key (32 bytes)
 # CHANGE THIS IN PRODUCTION - use AWS KMS or secure key storage
 aes_key_base64 = "ZGV2LWFlcy1rZXktY2hhbmdlLWluLXByb2R1Y3Rpb24="
+
+[presence]
+url = "http://localhost:9093"
+port = 9093

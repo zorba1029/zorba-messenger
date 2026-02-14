@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 pub mod presence;
 pub mod query;
+pub mod routes;
 pub mod typing;
 
 pub use presence::PresenceStatus;

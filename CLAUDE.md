@@ -73,6 +73,7 @@ messenger/
 cd server && cargo build --workspace
 cd server && cargo test --workspace
 cd server && cargo run --bin api-gateway
+cd server && cargo run --bin presence-server
 cd server && cargo clippy --workspace -- -D warnings
 cd server && cargo fmt --all -- --check
 
@@ -176,6 +177,7 @@ docker compose -f docker-compose.dev.yml up -d
 | web-client | 3000 | HTTP (static files) |
 | api-gateway | 9090 | HTTP |
 | connection-server | 9091 | WebSocket |
+| presence-server | 9093 | HTTP |
 | message-router | (none) | Kafka consumer only |
 | PostgreSQL | 5432 | TCP |
 | ScyllaDB | 9042 | CQL |
@@ -188,11 +190,12 @@ docker compose -f docker-compose.dev.yml up -d
 - `api-gateway` — HTTP REST server
 - `connection-server` — WebSocket server
 - `message-router` — Kafka consumer (no HTTP)
+- `presence-server` — HTTP presence/typing API (port 9093)
 
 **Libraries** (used as dependencies by other crates):
 - `common` — shared types, config, crypto, errors, proto
 - `auth-service` — used by api-gateway
-- `presence-service` — used by connection-server
+- `presence-service` — standalone binary + library (connection-server calls via HTTP)
 - `group-service` — used by api-gateway
 - `media-service` — used by api-gateway (presigned URL uploads)
 - `push-service` — used by api-gateway (device management)

@@ -24,10 +24,13 @@ pub struct ServerState {
     pub server_id: String,
     /// Kafka producer for messages.inbound
     pub kafka_producer: Arc<FutureProducer>,
-    /// Redis connection for presence
+    /// Redis connection (used by Pub/Sub subscriber via config URL)
+    #[allow(dead_code)]
     pub redis: Arc<tokio::sync::Mutex<MultiplexedConnection>>,
     /// Application configuration
     pub config: AppConfig,
+    /// URL of the standalone presence-server (e.g., "http://localhost:9093")
+    pub presence_url: String,
 }
 
 /// Connection server main struct
@@ -56,6 +59,11 @@ impl ConnectionServer {
         let redis = redis_client.get_multiplexed_async_connection().await?;
         info!("Redis connection established");
 
+        // Read presence-server URL from config (env var PRESENCE_URL can override)
+        let presence_url =
+            std::env::var("PRESENCE_URL").unwrap_or_else(|_| config.presence.url.clone());
+        info!("Presence server URL: {}", presence_url);
+
         // Create shared state
         let state = ServerState {
             connections: Arc::new(DashMap::new()),
@@ -63,13 +71,14 @@ impl ConnectionServer {
             kafka_producer: Arc::new(kafka_producer),
             redis: Arc::new(tokio::sync::Mutex::new(redis)),
             config: config.clone(),
+            presence_url,
         };
 
         // Initialize Kafka service
         let kafka_service = KafkaService::new(state.clone()).await?;
 
         // Initialize presence service
-        let presence_service = PresenceService::new(state.clone());
+        let presence_service = PresenceService::new(state.presence_url.clone(), state.clone());
 
         Ok(Self {
             state,
