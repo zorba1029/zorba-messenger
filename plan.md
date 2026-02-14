@@ -53,26 +53,48 @@
 
 ---
 
-## Next Steps (Not Yet Started)
+## Next Steps — v0.6.0 Work Plan
 
-### Priority 1: Core Missing Features
-- [ ] **SYNC_REQUEST/SYNC_RESPONSE** — Delta sync for offline reconnection (last_sequence based). Clear TODO in message-router/router.rs
-- [ ] **Message text decryption in REST** — GET /conversations/{id}/messages returns encrypted content; need to decrypt before sending to client
-- [ ] **Update conversation metadata on new messages** — conversations.last_message_at, conversations.last_sequence, user_conversations need updating when messages are sent
+### Step 1: Verify Message Decryption in REST (may already work)
+- [ ] **Decryption code exists** — `conversations.rs:448-476` already decrypts `encrypted_content` via `crypto::decrypt()` + decodes protobuf Envelope + extracts `msg.text`. `encryption_key` is on AppState (parsed from config in `main.rs:76-78`).
+- **Status**: Code looks correct. Needs E2E verification — start Docker infra, send messages via WebSocket, then load message history via REST and confirm `text` field is populated (not null/empty).
+- **If broken**: Check that message-router and api-gateway use the same encryption key from config. Check protobuf decode matches what message-router serializes (`prost::Message::encode_to_vec(envelope)` → full Envelope, not just MessageContent).
+- **Where**: `server/crates/api-gateway/src/routes/conversations.rs` — `get_messages` handler
+- **Verify**: `curl -H "Authorization: Bearer ..." localhost:9090/api/v1/conversations/{id}/messages` — messages should have `"text": "hello"` not `"text": null`
 
-### Priority 2: Production Readiness
+### Step 2: Update Conversation Metadata on New Messages
+- [ ] **message-router doesn't update conversation tables on SEND** — `conversations.last_message_at`, `conversations.last_sequence`, and `user_conversations` rows are stale after messages are sent. This means conversation list ordering and unread counts break on page refresh.
+- **Where**: `server/crates/message-router/src/persistence.rs` and `router.rs` — SEND handler
+- **Fix**: After persisting a message, update `conversations` table (`last_message_at`, `last_sequence`) and upsert `user_conversations` for each member
+- **Verify**: Send messages, refresh page, confirm conversation list is ordered by most recent message
+
+### Step 3: SYNC_REQUEST/SYNC_RESPONSE (Delta Sync)
+- [ ] **Offline reconnection misses messages** — if a client disconnects and reconnects, messages sent during the gap are lost until full page refresh. Need delta sync based on `last_sequence`.
+- **Where**: `server/crates/message-router/src/router.rs` — clear TODO with implementation notes
+- **Fix**: On SYNC_REQUEST, query `messages_by_conversation` WHERE `sequence_num > last_sequence` for each conversation, batch into SYNC_RESPONSE envelopes, deliver to requester
+- **Also**: connection-server needs to send SYNC_REQUEST on reconnect; web client `wsStore.ts` needs to handle SYNC_RESPONSE
+
+### Step 4: Minor Cleanups
+- [ ] Root CLAUDE.md: common tests 39 → 40, Phase 4 label "COMPLETE"
+- [ ] Root CLAUDE.md: add v0.5.0 section (auth enhancement, user profiles, server-side settings)
+
+---
+
+## Future Work (after v0.6.0)
+
+### Production Readiness
 - [ ] **Rate limiting middleware** — tower RateLimitLayer on api-gateway (100 req/min per user)
 - [ ] **Real readiness checks** — /ready should verify PG, Redis, ScyllaDB, Kafka connectivity
 - [ ] **Push notifications** — FCM/APNs integration for offline message delivery (push-service currently dev-mode logging only)
 - [ ] **OpenAPI annotations** — utoipa annotations on all endpoints
 - [ ] **Integration tests** — against real DB/Kafka/Redis
 
-### Priority 3: Client Expansion
+### Client Expansion
 - [ ] **Desktop client** (Phase 6) — Tauri v2, reuse web-client UI
 - [ ] **Mobile apps** (Phase 7) — iOS (SwiftUI) + Android (Kotlin/Compose), separate native codebases
 - [ ] **K8s deployment** (Phase 8) — Kubernetes manifests, load testing
 
-### Priority 4: Advanced Features
+### Advanced Features
 - [ ] **E.164 phone validation** — currently only checks `+` prefix
 - [ ] **Contact hash sync** — client hashes contacts, server matches against known users
 - [ ] **Ephemeral messages** — ScyllaDB TTL support based on ephemeral_ttl field
