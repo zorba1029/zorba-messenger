@@ -50,6 +50,7 @@ pub struct SearchUsersQuery {
 pub fn user_routes() -> Router<AppState> {
     Router::new()
         .route("/users/me", get(get_profile).put(update_profile))
+        .route("/users/me/settings", get(get_settings).put(update_settings))
         .route("/users/search", get(search_users))
         .route("/users/{id}", get(get_user_by_id))
         .route("/auth/complete-registration", post(complete_registration))
@@ -197,6 +198,113 @@ async fn search_users(
         .collect();
 
     Ok(Json(users))
+}
+
+// --- Settings ---
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct UserSettings {
+    pub theme: String,
+    pub language: String,
+    pub notification_sound: bool,
+    pub notification_preview: bool,
+    pub send_read_receipts: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateSettingsRequest {
+    pub theme: Option<String>,
+    pub language: Option<String>,
+    pub notification_sound: Option<bool>,
+    pub notification_preview: Option<bool>,
+    pub send_read_receipts: Option<bool>,
+}
+
+/// GET /api/v1/users/me/settings
+async fn get_settings(
+    State(state): State<AppState>,
+    extensions: Extensions,
+) -> Result<Json<UserSettings>, AppError> {
+    let user_id = extensions
+        .get::<UserId>()
+        .ok_or_else(|| AppError::Unauthorized("missing user context".to_string()))?;
+
+    // Try to fetch existing settings, or return defaults
+    let row = sqlx::query(
+        "SELECT theme, language, notification_sound, notification_preview, send_read_receipts
+         FROM user_settings WHERE user_id = $1",
+    )
+    .bind(user_id.0)
+    .fetch_optional(&state.pg_pool)
+    .await
+    .map_err(|e| AppError::Database(format!("failed to query settings: {}", e)))?;
+
+    match row {
+        Some(row) => Ok(Json(UserSettings {
+            theme: row.get("theme"),
+            language: row.get("language"),
+            notification_sound: row.get("notification_sound"),
+            notification_preview: row.get("notification_preview"),
+            send_read_receipts: row.get("send_read_receipts"),
+        })),
+        None => Ok(Json(UserSettings {
+            theme: "system".to_string(),
+            language: "en".to_string(),
+            notification_sound: true,
+            notification_preview: true,
+            send_read_receipts: true,
+        })),
+    }
+}
+
+/// PUT /api/v1/users/me/settings
+async fn update_settings(
+    State(state): State<AppState>,
+    extensions: Extensions,
+    Json(req): Json<UpdateSettingsRequest>,
+) -> Result<Json<UserSettings>, AppError> {
+    let user_id = extensions
+        .get::<UserId>()
+        .ok_or_else(|| AppError::Unauthorized("missing user context".to_string()))?;
+
+    // Validate theme value if provided
+    if let Some(ref theme) = req.theme {
+        if !["system", "light", "dark"].contains(&theme.as_str()) {
+            return Err(AppError::Validation(
+                "theme must be 'system', 'light', or 'dark'".to_string(),
+            ));
+        }
+    }
+
+    let row = sqlx::query(
+        "INSERT INTO user_settings (user_id, theme, language, notification_sound, notification_preview, send_read_receipts)
+         VALUES ($1, COALESCE($2, 'system'), COALESCE($3, 'en'), COALESCE($4, TRUE), COALESCE($5, TRUE), COALESCE($6, TRUE))
+         ON CONFLICT (user_id) DO UPDATE SET
+            theme = COALESCE($2, user_settings.theme),
+            language = COALESCE($3, user_settings.language),
+            notification_sound = COALESCE($4, user_settings.notification_sound),
+            notification_preview = COALESCE($5, user_settings.notification_preview),
+            send_read_receipts = COALESCE($6, user_settings.send_read_receipts),
+            updated_at = NOW()
+         RETURNING theme, language, notification_sound, notification_preview, send_read_receipts",
+    )
+    .bind(user_id.0)
+    .bind(&req.theme)
+    .bind(&req.language)
+    .bind(req.notification_sound)
+    .bind(req.notification_preview)
+    .bind(req.send_read_receipts)
+    .fetch_one(&state.pg_pool)
+    .await
+    .map_err(|e| AppError::Database(format!("failed to update settings: {}", e)))?;
+
+    Ok(Json(UserSettings {
+        theme: row.get("theme"),
+        language: row.get("language"),
+        notification_sound: row.get("notification_sound"),
+        notification_preview: row.get("notification_preview"),
+        send_read_receipts: row.get("send_read_receipts"),
+    }))
 }
 
 /// POST /api/v1/auth/complete-registration - Complete registration with nickname + password

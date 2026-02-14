@@ -204,7 +204,7 @@ impl MessageRouter {
             .persist_message(&envelope, &conversation_id, sequence_num)
             .await?;
 
-        // Route to all conversation members except sender
+        // Route to all conversation members except sender (skip blocked)
         let members = self
             .persistence
             .get_conversation_members(&conversation_id)
@@ -212,6 +212,23 @@ impl MessageRouter {
         let mut redis = self.redis.lock().await;
         for member_id in members {
             if member_id != sender_id {
+                // Check if this recipient has blocked the sender
+                let blocked_key = messenger_common::redis_keys::blocked_by(&member_id);
+                let is_blocked: bool = redis::cmd("SISMEMBER")
+                    .arg(&blocked_key)
+                    .arg(sender_id.0.to_string())
+                    .query_async(&mut *redis)
+                    .await
+                    .unwrap_or(false);
+
+                if is_blocked {
+                    debug!(
+                        "Skipping delivery to {} — sender {} is blocked",
+                        member_id, sender_id
+                    );
+                    continue;
+                }
+
                 self.routing
                     .route_to_recipient(&mut redis, &member_id, &conversation_id, envelope_data)
                     .await?;

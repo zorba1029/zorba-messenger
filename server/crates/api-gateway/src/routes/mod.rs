@@ -1,6 +1,8 @@
 //! API routes module
 
 pub mod auth;
+pub mod contacts;
+pub mod conversation_settings;
 pub mod conversations;
 pub mod devices;
 pub mod groups;

@@ -74,6 +74,14 @@ pub fn group_create_rate(user_id: &UserId) -> String {
     format!("group_create_rate:{}", user_id)
 }
 
+/// Set of user IDs that have blocked this user.
+/// Type: SET (user_id strings)
+/// TTL: none (persists until explicitly removed)
+/// Used by message-router for O(1) block check: SISMEMBER blocked_by:{recipient} sender_id
+pub fn blocked_by(user_id: &UserId) -> String {
+    format!("blocked_by:{}", user_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +168,15 @@ mod tests {
         assert_eq!(
             group_create_rate(&user_id),
             "group_create_rate:00000000-0000-0000-0000-000000000000"
+        );
+    }
+
+    #[test]
+    fn test_blocked_by_key() {
+        let user_id = UserId(Uuid::nil());
+        assert_eq!(
+            blocked_by(&user_id),
+            "blocked_by:00000000-0000-0000-0000-000000000000"
         );
     }
 }
