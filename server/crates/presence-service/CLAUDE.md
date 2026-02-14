@@ -1,6 +1,6 @@
 # server/crates/presence-service/ — Presence & Typing Indicators
 
-## Current Status: 80% — Pub/Sub Fan-out Implemented
+## Current Status: 90% — Pub/Sub Fan-out + Typing Indicators
 - Presence set/get/delete in Redis works (online, offline, last_seen)
 - **Redis Pub/Sub fan-out**: `set_online()` and `set_offline()` publish to `presence:updates` channel
 - Connection-server subscribes to `presence:updates` and broadcasts to all connected clients

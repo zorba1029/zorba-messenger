@@ -2,7 +2,7 @@
 
 ## Current Status: 95% — Complete and Well-Tested
 - All core types implemented: UUIDv7 ID newtypes, AppConfig, AppError, crypto, time utils
-- 29 passing unit tests (serialization roundtrips, crypto encrypt/decrypt, ID generation)
+- 39 passing unit tests (serialization roundtrips, crypto encrypt/decrypt, ID generation)
 - Proto codegen via `build.rs` works — generates `messenger.v1.rs` from `.proto` files
 - Missing: ScyllaDB `FromCqlVal`/`ToCqlVal` traits on ID types (deferred, using raw Uuid for now)
 - Missing: sqlx `Type`/`Encode`/`Decode` traits on ID types (deferred, using raw Uuid for now)

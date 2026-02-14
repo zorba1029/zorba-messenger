@@ -1,6 +1,6 @@
 # server/crates/connection-server/ — WebSocket Connection Manager
 
-## Current Status: 90% — All P1 Fixed
+## Current Status: 95% — All P1 Fixed, Missing SYNC_REQUEST
 - WebSocket accept + Kafka produce/consume pipeline works
 - Kafka consumer uses message key (recipient_id) for routing
 - **JWT authentication on WS connect**: client sends JWT as first Text frame, server validates and extracts UserId from claims

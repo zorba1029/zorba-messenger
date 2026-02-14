@@ -44,3 +44,7 @@ Use Sonnet for each teammate. Enable delegate mode for the lead.
 4. **Cost optimization**: Use Sonnet for teammates, Opus for lead only
 5. **Independent builds**: Each crate compiles independently → parallel work with no conflicts
 6. **Check Current Status**: Each crate CLAUDE.md has a "Current Status" section — read it before starting work
+1) also, let's change overall dev direction/strategy, I think we need desktop-client and web-client for #1     
+   way you recommanded, let's make separate directories for  the those sub tasks and update top level            
+  CLAUDE.md file and other related docs too. also, thingking of mobile app, I don't have Android phone to    
+  test mobile and I am iPhone user, and I think
