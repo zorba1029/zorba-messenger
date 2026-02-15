@@ -147,12 +147,8 @@ impl MessageRouter {
                 self.handle_call_signal(envelope, payload).await
             }
             EventType::SyncRequest => {
-                // TODO: Implement delta sync — query messages_by_conversation WHERE sequence_num > last_sequence,
-                // batch into SYNC_RESPONSE messages (max 100 per batch), deliver to requesting client.
-                // This requires: (1) parsing SyncRequest payload, (2) reading from ScyllaDB,
-                // (3) constructing SyncResponse envelopes, (4) routing back to requester.
-                warn!("SYNC_REQUEST received but not yet implemented (deferred to separate task)");
-                Ok(())
+                debug!("Processing SYNC_REQUEST");
+                self.handle_sync_request(envelope).await
             }
             _ => {
                 warn!("Unhandled event type: {:?}", envelope.r#type);
@@ -204,11 +200,18 @@ impl MessageRouter {
             .persist_message(&envelope, &conversation_id, sequence_num)
             .await?;
 
-        // Route to all conversation members except sender (skip blocked)
+        // Get all conversation members (needed for metadata update + routing)
         let members = self
             .persistence
             .get_conversation_members(&conversation_id)
             .await?;
+
+        // Update conversation metadata (last_message_at, last_sequence, user_conversations ordering)
+        self.persistence
+            .update_conversation_metadata(&conversation_id, sequence_num, &members)
+            .await?;
+
+        // Route to all conversation members except sender (skip blocked)
         let mut redis = self.redis.lock().await;
         for member_id in members {
             if member_id != sender_id {
@@ -600,6 +603,74 @@ impl MessageRouter {
         info!(
             "Relayed CALL_SIGNAL from {} to {}",
             sender_id, target_user_id
+        );
+        Ok(())
+    }
+
+    async fn handle_sync_request(&self, envelope: Envelope) -> Result<()> {
+        let sender_id: UserId = envelope.sender_id.parse()?;
+
+        // Extract SyncRequestPayload
+        let sync_payload = match &envelope.payload {
+            Some(envelope::Payload::SyncRequest(sp)) => sp,
+            _ => {
+                warn!("SYNC_REQUEST missing SyncRequestPayload");
+                return Err(anyhow::anyhow!("Missing SyncRequestPayload"));
+            }
+        };
+
+        let batch_size = if sync_payload.batch_size > 0 {
+            sync_payload.batch_size.min(100) as i32
+        } else {
+            100i32
+        };
+
+        let mut total_synced = 0u32;
+        let mut redis = self.redis.lock().await;
+
+        for (conv_id_str, last_seq) in &sync_payload.last_sequences {
+            let conversation_id: ConversationId = match conv_id_str.parse::<ConversationId>() {
+                Ok(id) => id,
+                Err(_) => {
+                    warn!("SYNC_REQUEST: invalid conversation_id: {}", conv_id_str);
+                    continue;
+                }
+            };
+
+            // Verify sender is a member
+            if !self
+                .persistence
+                .validate_membership(&conversation_id, &sender_id)
+                .await?
+            {
+                debug!(
+                    "SYNC_REQUEST: user {} not a member of {}, skipping",
+                    sender_id, conversation_id
+                );
+                continue;
+            }
+
+            // Query messages newer than last_seq
+            let messages = self
+                .persistence
+                .get_messages_after_sequence(&conversation_id, *last_seq, batch_size)
+                .await?;
+
+            // Send each message back to the requester
+            for msg_data in &messages {
+                self.routing
+                    .route_to_recipient(&mut redis, &sender_id, &conversation_id, msg_data)
+                    .await?;
+            }
+
+            total_synced += messages.len() as u32;
+        }
+
+        info!(
+            "Processed SYNC_REQUEST from {}: synced {} messages across {} conversations",
+            sender_id,
+            total_synced,
+            sync_payload.last_sequences.len()
         );
         Ok(())
     }

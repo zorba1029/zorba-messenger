@@ -151,6 +151,20 @@ class WebSocketClient {
     });
   }
 
+  sendSyncRequest(lastSequences: Record<string, number>): void {
+    this.send({
+      eventId: generateEventId(),
+      type: EventType.SYNC_REQUEST,
+      conversationId: '',
+      senderId: this._userId,
+      timestamp: Date.now(),
+      syncRequest: {
+        lastSequences,
+        batchSize: 100,
+      },
+    });
+  }
+
   sendTypingStop(conversationId: string): void {
     this.send({
       eventId: generateEventId(),

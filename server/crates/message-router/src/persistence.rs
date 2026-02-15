@@ -81,6 +81,58 @@ impl PersistenceService {
         Ok(())
     }
 
+    /// Update conversation metadata after a new message is persisted.
+    /// Updates `conversations` table (last_message_at, last_sequence) and
+    /// re-inserts `user_conversations` rows so conversation list ordering is correct.
+    pub async fn update_conversation_metadata(
+        &self,
+        conversation_id: &ConversationId,
+        sequence_num: i64,
+        members: &[UserId],
+    ) -> Result<()> {
+        let now = scylla::frame::value::CqlTimestamp(chrono::Utc::now().timestamp_millis());
+
+        // 1. Update conversations table
+        let update_conv = "UPDATE conversations SET last_message_at = ?, last_sequence = ? WHERE conversation_id = ?";
+        self.session
+            .query_unpaged(update_conv, (now, sequence_num, conversation_id.0))
+            .await?;
+
+        // 2. For each member: delete old user_conversations row and insert new one.
+        // PK is (user_id, last_message_at, conversation_id) — must find old last_message_at to delete.
+        for member in members {
+            let find_query = "SELECT last_message_at FROM user_conversations WHERE user_id = ? AND conversation_id = ? ALLOW FILTERING";
+            let result = self
+                .session
+                .query_unpaged(find_query, (member.0, conversation_id.0))
+                .await?;
+
+            if let Some(rows) = result.rows {
+                for row in rows {
+                    let (old_ts,): (scylla::frame::value::CqlTimestamp,) = row.into_typed()?;
+                    let del_query = "DELETE FROM user_conversations WHERE user_id = ? AND last_message_at = ? AND conversation_id = ?";
+                    self.session
+                        .query_unpaged(del_query, (member.0, old_ts, conversation_id.0))
+                        .await?;
+                }
+            }
+
+            let insert_query = "INSERT INTO user_conversations (user_id, last_message_at, conversation_id) VALUES (?, ?, ?)";
+            self.session
+                .query_unpaged(insert_query, (member.0, now, conversation_id.0))
+                .await?;
+        }
+
+        debug!(
+            "Updated conversation {} metadata: last_sequence={}, {} members",
+            conversation_id,
+            sequence_num,
+            members.len()
+        );
+
+        Ok(())
+    }
+
     /// Get all members of a conversation
     pub async fn get_conversation_members(
         &self,
@@ -121,6 +173,43 @@ impl PersistenceService {
         debug!("Enqueued offline message for user {}", recipient_id);
 
         Ok(())
+    }
+
+    /// Get messages after a given sequence number, returning decrypted envelope bytes.
+    /// Used for delta sync — returns raw protobuf Envelope bytes ready for routing.
+    pub async fn get_messages_after_sequence(
+        &self,
+        conversation_id: &ConversationId,
+        last_sequence: i64,
+        limit: i32,
+    ) -> Result<Vec<Vec<u8>>> {
+        // messages_by_conversation has DESC clustering order, but we want ASC for sync
+        let query = "SELECT sequence_num, encrypted_content FROM messages_by_conversation WHERE conversation_id = ? AND sequence_num > ? ORDER BY sequence_num ASC LIMIT ?";
+        let result = self
+            .session
+            .query_unpaged(query, (conversation_id.0, last_sequence, limit))
+            .await?;
+
+        let mut envelopes = Vec::new();
+        if let Some(rows) = result.rows {
+            for row in rows {
+                let (_seq, encrypted): (i64, Option<Vec<u8>>) = row.into_typed()?;
+                if let Some(data) = encrypted {
+                    // Decrypt to get original Envelope bytes
+                    match crypto::decrypt(&data, &self.encryption_key) {
+                        Ok(decrypted) => envelopes.push(decrypted),
+                        Err(e) => {
+                            debug!(
+                                "SYNC: failed to decrypt message in {}: {}",
+                                conversation_id, e
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(envelopes)
     }
 
     /// Update last_read_seq for a user in a conversation

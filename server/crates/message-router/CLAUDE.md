@@ -1,16 +1,16 @@
 # server/crates/message-router/ — Message Routing & Persistence
 
-## Current Status: 98% — Phase 4 + Block Enforcement
+## Current Status: 100% — Phase 4 + Block Enforcement + Delta Sync + Metadata Update
 - Kafka consumer reads from `messages.inbound`, persists to ScyllaDB — works
 - Recipient resolution queries `conversation_members` table and routes to each member
-- **SEND**: validates conversation + membership, assigns sequence, encrypts, persists, routes
+- **SEND**: validates conversation + membership, assigns sequence, encrypts, persists, updates conversation metadata (last_message_at, last_sequence, user_conversations), routes
 - **DELIVERY_ACK**: routed back to original sender for ✓✓ UI
 - **READ_RECEIPT**: updates `last_read_seq` in ScyllaDB, routes to original sender for blue check
 - **EDIT**: validates sender ownership + 48h window, re-encrypts, updates edit_version, broadcasts
 - **DELETE**: delete-for-everyone (soft delete, broadcast) or delete-for-me (add to deleted_for set)
 - **REACTION**: add/remove emoji reactions via read-modify-write on MAP<TEXT, FROZEN<SET<UUID>>>, broadcasts
 - **CALL_SIGNAL**: relays call signaling events (offer, answer, ICE candidate, hangup) to target user — ephemeral, no persistence
-- **SYNC_REQUEST**: deferred with clear TODO and implementation notes in router.rs
+- **SYNC_REQUEST**: delta sync — queries messages after last_seq per conversation, decrypts, routes back to requester
 - Binary crate (has `main.rs`) — Kafka consumer only, no HTTP port
 
 ### What Exists

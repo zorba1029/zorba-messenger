@@ -39,6 +39,7 @@ message Envelope {
     GroupEventPayload group_event = 14;
     ReactionPayload reaction = 15;
     CallSignalPayload call_signal = 16;
+    SyncRequestPayload sync_request = 17;
   }
 
   // Server-assigned metadata (populated by server)
@@ -146,6 +147,15 @@ message CallSignalPayload {
 
   // Target user ID (for initial offer)
   string target_user_id = 4;
+}
+
+// SyncRequestPayload is sent by client on reconnect to fetch missed messages
+message SyncRequestPayload {
+  // Last known sequence number per conversation: conversation_id -> last_seq
+  map<string, int64> last_sequences = 1;
+
+  // Max messages to return per conversation (default 100)
+  int32 batch_size = 2;
 }
 
 // Signal types for WebRTC calls

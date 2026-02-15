@@ -31,7 +31,27 @@ export const useWsStore = create<WsState>((set, get) => ({
     if (handlersRegistered) return;
     handlersRegistered = true;
 
-    wsClient.on('connected', () => set({ isConnected: true }));
+    wsClient.on('connected', () => {
+      set({ isConnected: true });
+
+      // Delta sync: send SYNC_REQUEST with last known sequences per conversation
+      const conversations = useConversationStore.getState().conversations;
+      if (conversations.length > 0) {
+        const lastSequences: Record<string, number> = {};
+        for (const conv of conversations) {
+          if (conv.last_sequence > 0) {
+            lastSequences[conv.conversation_id] = conv.last_sequence;
+          }
+        }
+        if (Object.keys(lastSequences).length > 0) {
+          try {
+            wsClient.sendSyncRequest(lastSequences);
+          } catch {
+            // WebSocket may not be ready yet; sync will happen on next connect
+          }
+        }
+      }
+    });
     wsClient.on('disconnected', () => set({ isConnected: false }));
 
     // Incoming message from another user

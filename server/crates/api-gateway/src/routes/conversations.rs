@@ -562,8 +562,7 @@ async fn delete_conversation(
         .map_err(|_| AppError::Validation("invalid conversation_id".to_string()))?;
 
     // Verify the user is a member of this conversation
-    let membership_query =
-        "SELECT user_id FROM conversation_members WHERE conversation_id = ?";
+    let membership_query = "SELECT user_id FROM conversation_members WHERE conversation_id = ?";
     let membership_result = state
         .scylla
         .query_unpaged(membership_query, (conversation_id.0,))
@@ -592,7 +591,8 @@ async fn delete_conversation(
     // Remove user_conversations entries for ALL members
     // PK is (user_id, last_message_at, conversation_id) — must scan to find the row
     for mid in &member_ids {
-        let uc_query = "SELECT last_message_at, conversation_id FROM user_conversations WHERE user_id = ?";
+        let uc_query =
+            "SELECT last_message_at, conversation_id FROM user_conversations WHERE user_id = ?";
         let uc_result = state
             .scylla
             .query_unpaged(uc_query, (*mid,))
@@ -601,16 +601,19 @@ async fn delete_conversation(
 
         if let Some(rows) = uc_result.rows {
             for row in rows {
-                let (last_msg_at, conv_id): (CqlTimestamp, uuid::Uuid) = row
-                    .into_typed()
-                    .map_err(|e| AppError::Database(format!("row deserialization failed: {}", e)))?;
+                let (last_msg_at, conv_id): (CqlTimestamp, uuid::Uuid) =
+                    row.into_typed().map_err(|e| {
+                        AppError::Database(format!("row deserialization failed: {}", e))
+                    })?;
                 if conv_id == conversation_id.0 {
                     let del_query = "DELETE FROM user_conversations WHERE user_id = ? AND last_message_at = ? AND conversation_id = ?";
                     state
                         .scylla
                         .query_unpaged(del_query, (*mid, last_msg_at, conv_id))
                         .await
-                        .map_err(|e| AppError::Database(format!("failed to delete user_conversation: {}", e)))?;
+                        .map_err(|e| {
+                            AppError::Database(format!("failed to delete user_conversation: {}", e))
+                        })?;
                 }
             }
         }
@@ -626,7 +629,8 @@ async fn delete_conversation(
 
     // Remove user_conversation_settings for all members
     for mid in &member_ids {
-        let del_settings_query = "DELETE FROM user_conversation_settings WHERE user_id = ? AND conversation_id = ?";
+        let del_settings_query =
+            "DELETE FROM user_conversation_settings WHERE user_id = ? AND conversation_id = ?";
         state
             .scylla
             .query_unpaged(del_settings_query, (*mid, conversation_id.0))
@@ -675,17 +679,21 @@ async fn delete_conversation(
             if let Some(server_id) = val.split(':').next() {
                 let topic = format!("{}.{}", outbound_prefix, server_id);
                 let key = mid.to_string();
-                let record = FutureRecord::to(&topic)
-                    .payload(&envelope_bytes)
-                    .key(&key);
+                let record = FutureRecord::to(&topic).payload(&envelope_bytes).key(&key);
                 if let Err((err, _)) = state
                     .kafka_producer
                     .send(record, Duration::from_secs(5))
                     .await
                 {
-                    warn!("Failed to notify user {} of conversation deletion: {:?}", mid, err);
+                    warn!(
+                        "Failed to notify user {} of conversation deletion: {:?}",
+                        mid, err
+                    );
                 }
-                debug!("Notified user {} of conversation {} deletion", mid, conversation_id);
+                debug!(
+                    "Notified user {} of conversation {} deletion",
+                    mid, conversation_id
+                );
             }
         }
         // If offline, they'll just see it gone on next login/fetch
